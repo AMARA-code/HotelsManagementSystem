@@ -107,11 +107,21 @@ export async function addEventRfp(row: Omit<EventRfp, 'id' | 'createdAt' | 'stat
   return item
 }
 
+export function setRecordStatus(
+  kind: 'tables',
+  id: string,
+  status: 'pending' | 'confirmed' | 'cancelled'
+): Promise<TableReservation | null>
+export function setRecordStatus(
+  kind: 'rfps',
+  id: string,
+  status: 'pending' | 'confirmed' | 'cancelled'
+): Promise<EventRfp | null>
 export async function setRecordStatus(
   kind: 'tables' | 'rfps',
   id: string,
   status: 'pending' | 'confirmed' | 'cancelled'
-) {
+): Promise<TableReservation | EventRfp | null> {
   const store = await readStore()
   const list = store[kind]
   const item = list.find((r) => r.id === id)
