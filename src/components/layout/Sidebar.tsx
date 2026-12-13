@@ -3,16 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, PanelLeftClose, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect } from 'react'
-import BrandMark from '@/components/guest-portal/BrandMark'
 import { navigation } from '@/lib/constants/navigation'
 import { cn } from '@/lib/utils/cn'
+import BrandMark from '@/components/guest-portal/BrandMark'
 
 type SidebarProps = {
   collapsed: boolean
   mobileOpen: boolean
-  onCollapseToggle: () => void
   onMobileClose: () => void
 }
 
@@ -78,7 +77,6 @@ function SidebarNavigation({
 export default function Sidebar({
   collapsed,
   mobileOpen,
-  onCollapseToggle,
   onMobileClose,
 }: SidebarProps) {
   useEffect(() => {
@@ -104,32 +102,31 @@ export default function Sidebar({
         transition={{ duration: 0.18, ease: 'easeOut' }}
         className="admin-sidebar fixed bottom-0 left-0 top-14 z-40 hidden flex-col border-r border-warm-200 bg-white md:flex"
       >
-        <div className={cn('flex h-12 shrink-0 items-center border-b border-warm-100 px-2.5', collapsed ? 'justify-center' : 'justify-between')}>
-          <Link href="/dashboard" aria-label="Grand Azure dashboard" className="min-w-0 overflow-hidden">
-            <BrandMark compact className={collapsed ? 'h-8 w-8' : 'h-8 w-auto max-w-[8rem]'} />
-          </Link>
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={onCollapseToggle}
-              aria-label="Collapse sidebar"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-warm-500 hover:bg-warm-100"
-            >
-              <PanelLeftClose className="h-4 w-4" />
-            </button>
+        <Link
+          href="/dashboard"
+          aria-label="Grand Azure dashboard"
+          title={collapsed ? 'Grand Azure dashboard' : undefined}
+          className={cn(
+            'flex h-[76px] shrink-0 items-center border-b border-warm-100',
+            collapsed ? 'justify-center px-2' : 'px-4'
           )}
-          {collapsed && (
-            <button
-              type="button"
-              onClick={onCollapseToggle}
-              aria-label="Expand sidebar"
-              title="Expand sidebar"
-              className="absolute right-1 top-[3.55rem] z-10 flex h-6 w-6 items-center justify-center rounded-full border border-warm-200 bg-white text-warm-600 shadow-sm"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
+        >
+          {collapsed ? (
+            <BrandMark compact className="h-10 w-10" />
+          ) : (
+            <>
+              <BrandMark compact className="h-12 w-12 shrink-0" />
+              <span className="ml-3 min-w-0">
+                <span className="block truncate font-display text-lg font-semibold leading-tight text-warm-900">
+                  Grand Azure
+                </span>
+                <span className="mt-0.5 block text-[10px] uppercase tracking-[0.12em] text-warm-500">
+                  Hotels &amp; Resorts
+                </span>
+              </span>
+            </>
           )}
-        </div>
+        </Link>
         <SidebarNavigation collapsed={collapsed} />
         {!collapsed && (
           <div className="shrink-0 border-t border-warm-100 px-3 py-2.5">
@@ -159,9 +156,22 @@ export default function Sidebar({
               aria-label="Mobile admin navigation"
               className="fixed bottom-0 left-0 top-14 z-50 flex w-[280px] flex-col border-r border-warm-200 bg-white shadow-xl md:hidden"
             >
-              <div className="flex h-12 shrink-0 items-center justify-between border-b border-warm-100 px-3">
-                <Link href="/dashboard" onClick={onMobileClose} aria-label="Grand Azure dashboard">
-                  <BrandMark compact className="h-8 w-auto max-w-[8rem]" />
+              <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-warm-100 px-4">
+                <Link
+                  href="/dashboard"
+                  aria-label="Grand Azure dashboard"
+                  onClick={onMobileClose}
+                  className="inline-flex items-center"
+                >
+                  <BrandMark compact className="h-12 w-12 shrink-0" />
+                  <span className="ml-3">
+                    <span className="block font-display text-lg font-semibold leading-tight text-warm-900">
+                      Grand Azure
+                    </span>
+                    <span className="mt-0.5 block text-[10px] uppercase tracking-[0.12em] text-warm-500">
+                      Hotels &amp; Resorts
+                    </span>
+                  </span>
                 </Link>
                 <button
                   type="button"

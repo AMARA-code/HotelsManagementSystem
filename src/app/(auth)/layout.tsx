@@ -4,7 +4,7 @@ export default function AuthLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-azure-50/35 to-muted">
+    <div className="min-h-screen bg-[#f7f6f3]">
       {children}
     </div>
   )

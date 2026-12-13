@@ -18,7 +18,6 @@ import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
-import BrandMark from '@/components/guest-portal/BrandMark'
 
 type TopbarProps = {
   onMenuClick: () => void
@@ -396,11 +395,6 @@ export default function Topbar({ onMenuClick, onSidebarToggle, sidebarCollapsed 
           >
             <PanelLeft className="h-4 w-4" />
           </button>
-          <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <BrandMark compact className="h-7 w-7 sm:hidden" />
-            <span className="text-sm font-semibold text-warm-900">Grand Azure</span>
-            <span className="hidden text-[11px] text-warm-500 lg:inline">Hotel operations</span>
-          </div>
 
           <form onSubmit={submitSearch} role="search" className="ml-1 hidden min-w-0 flex-1 xl:flex xl:max-w-[360px]">
             <label htmlFor="admin-global-search" className="sr-only">Search bookings</label>

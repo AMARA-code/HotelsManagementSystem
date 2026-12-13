@@ -43,7 +43,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Sidebar
               collapsed={sidebarCollapsed}
               mobileOpen={mobileOpen}
-              onCollapseToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
               onMobileClose={() => setMobileOpen(false)}
             />
             <main className="dashboard-main px-3 py-4 sm:px-4 lg:px-5">

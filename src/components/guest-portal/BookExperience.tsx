@@ -7,7 +7,7 @@ import {
   CalendarDays, Filter, Hotel, Sparkles, Users, X,
   Building2, BedDouble, ChevronDown, Check, Tag, Zap,
   Shield, Clock, ArrowLeft, Phone, Copy, CheckCircle2,
-  AlertCircle, Upload, ImageIcon, ArrowRight, Loader2, DollarSign, User
+  AlertCircle, Upload, ImageIcon, ArrowRight, DollarSign, User
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { findHotelForBranch, type BranchSlug } from '@/lib/constants/hotelBranch'
+import VeloraPalaceLoader from '@/components/ui/VeloraPalaceLoader'
 
 type HotelType  = { hotel_id: number; hotel_name: string; city: string }
 type RoomType   = {
@@ -589,8 +590,8 @@ export default function BookExperience({
                 {/* â”€â”€ STEP: Submitting spinner â”€â”€ */}
                 {modalStep === 'submitting' && (
                   <motion.div key="submitting" initial={{ opacity:0 }} animate={{ opacity:1 }} exit={{ opacity:0 }}
-                    className="flex flex-col items-center justify-center gap-4 p-16">
-                    <Loader2 className="h-10 w-10 animate-spin" style={{ color:'#D4722A' }} />
+                    className="flex flex-col items-center justify-center gap-4 px-4" role="status" aria-live="polite">
+                    <VeloraPalaceLoader variant="inline" subtitle="" />
                     <p className="text-sm text-stone-500">Processing your bookingâ€¦</p>
                   </motion.div>
                 )}

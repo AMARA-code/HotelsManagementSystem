@@ -668,15 +668,7 @@
   }
   .admin-sidebar .nav-label,
   .admin-sidebar nav section h2,
-  .admin-sidebar > div:last-child,
-  .admin-sidebar > div:first-child > button {
+  .admin-sidebar > div:last-child {
     display: none;
-  }
-  .admin-sidebar > div:first-child {
-    justify-content: center !important;
-  }
-  .admin-sidebar > div:first-child > a {
-    width: 32px;
-    overflow: hidden;
   }
 }

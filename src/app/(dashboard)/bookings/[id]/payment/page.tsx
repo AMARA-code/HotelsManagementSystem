@@ -9,6 +9,7 @@ import PaymentChoice from '../../../../../components/guest-portal/PaymentChoice'
 import JazzCashPayment from '../../../../../components/guest-portal/JazzCashPayment'
 import type { Booking } from '@/types/database'
 import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import VeloraPalaceLoader from '@/components/ui/VeloraPalaceLoader'
 
 type PageStep = 'loading' | 'choice' | 'jazzcash' | 'success' | 'error'
 
@@ -122,12 +123,11 @@ export default function PaymentPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex flex-col items-center justify-center py-32 gap-4"
+            className="w-full"
+            role="status"
+            aria-live="polite"
           >
-            <svg className="animate-spin w-8 h-8 text-[#0a1628]" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-              <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-            </svg>
+            <VeloraPalaceLoader variant="inline" subtitle="" />
             <span className="text-sm text-[#8a7a60]">Loading your booking…</span>
           </motion.div>
         )}
