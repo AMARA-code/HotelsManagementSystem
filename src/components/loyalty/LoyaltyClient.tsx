@@ -8,7 +8,7 @@ import TransactionsTable from "@/components/loyalty/TransactionsTable";
 import TierBreakdown from "@/components/loyalty/TierBreakdown";
 import PointsChart from "@/components/loyalty/PointsChart";
 import LoyaltyStats from "@/components/loyalty/LoyaltyStats";
-import { PagePurposeAvatar } from "@/components/layout/PagePurposeAvatar";
+import PageHeader from "@/components/shared/PageHeader";
 
 interface LoyaltyClientProps {
   members: any[];
@@ -45,26 +45,11 @@ export default function LoyaltyClient({
   return (
     <div className="min-h-screen bg-slate-50/60 p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6">
       {/* Page Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <PagePurposeAvatar variant="loyalty" size={44} className="shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-display">
-              Loyalty Program
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Grand Azure Rewards — member points, tiers &amp; transactions
-            </p>
-          </div>
-        </div>
-
-        {/* Tier pills summary */}
-        <div className="flex flex-wrap gap-1.5">
+      <PageHeader
+        title="Loyalty Program"
+        description="Grand Azure Rewards — member points, tiers, and transactions"
+        actions={
+          <div className="flex flex-wrap gap-1.5">
           {[
             { label: "Diamond", count: stats.tierCounts.diamond, cls: "bg-violet-100 text-violet-700" },
             { label: "Platinum", count: stats.tierCounts.platinum, cls: "bg-azure-100 text-azure-700" },
@@ -78,8 +63,9 @@ export default function LoyaltyClient({
               {t.count} {t.label}
             </span>
           ))}
-        </div>
-      </motion.div>
+          </div>
+        }
+      />
 
       {/* Stats */}
       <LoyaltyStats

@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AirVent,
@@ -26,6 +28,8 @@ import type { Branch, Room } from '@/lib/constants/branches'
 import { branches } from '@/lib/constants/branches'
 import { getBranchImages, type GalleryCategory } from '@/lib/constants/siteImages'
 import { branchHref, type HotelLike } from '@/lib/constants/hotelBranch'
+import type { VenueMenu } from '@/lib/guest-forms/store'
+import type { DiningRestaurant } from '@/types/dining'
 import BookingBar from '@/components/guest-portal/BookingBar'
 import ScrollToTop from '@/components/guest-portal/ScrollToTop'
 import Reveal from '@/components/guest-portal/Reveal'
@@ -35,6 +39,7 @@ import { cn } from '@/lib/utils/cn'
 
 // Keep in sync with SCROLL_THRESHOLD in PublicShell.tsx.
 const SCROLL_THRESHOLD = 40
+const GALLERY_PAGE_SIZE = 5
 
 type RoomType = {
   room_type_id: number
@@ -86,12 +91,18 @@ export default function BranchWebsite({
   hotelId,
   hotels,
   roomTypes,
+  menus,
+  diningRestaurants,
+  diningIntro,
   onBookRoom,
 }: {
   branch: Branch
   hotelId?: number
   hotels: HotelLike[]
   roomTypes: RoomType[]
+  menus: VenueMenu[]
+  diningRestaurants: DiningRestaurant[]
+  diningIntro?: string | null
   onBookRoom: (roomTypeId: number) => void
 }) {
   const images = getBranchImages(branch.slug)
@@ -112,13 +123,29 @@ export default function BranchWebsite({
           hotelId={hotelId}
           onBookRoom={onBookRoom}
         />
-        <Dining branch={branch} diningImages={images.dining} />
+        <Dining
+          branch={branch}
+          diningImages={images.dining}
+          menus={menus}
+          hotelId={hotelId}
+          restaurants={diningRestaurants}
+          diningIntro={diningIntro}
+        />
         <Meetings branch={branch} image={images.meetings} />
         <Offers branch={branch} images={images.offers} />
-        <Wellness branch={branch} image={images.wellness} />
-        <Weddings branch={branch} image={images.weddings} />
+        <Wellness
+          branch={branch}
+          image={images.wellness}
+          slides={images.gallery.filter((item) => item.category === 'Facilities')}
+          menus={menus}
+        />
+        <Weddings
+          branch={branch}
+          image={images.weddings}
+          slides={images.gallery.filter((item) => item.category === 'Meetings')}
+        />
         <Experiences branch={branch} items={images.experienceItems} />
-        <Gallery branch={branch} items={images.gallery} />
+        <Gallery key={branch.slug} branch={branch} items={images.gallery} />
         <Sustainability branch={branch} image={images.sustainability} />
         <Contact branch={branch} mapSrc={mapSrc} hotels={hotels} />
       </div>
@@ -128,9 +155,8 @@ export default function BranchWebsite({
 }
 
 /**
- * Booking bar pinned to the bottom of the first screen on desktop.
- * It slides away as soon as the visitor scrolls and comes back when they
- * return to the top. Below `lg` it stays in normal page flow under the hero.
+ * Full booking controls stay in the desktop hero. Smaller screens use the
+ * fixed Book Now link in PublicShell and complete date selection on /book.
  */
 function HeroBookingDock({ hotels, slug }: { hotels: HotelLike[]; slug: Branch['slug'] }) {
   const [hidden, setHidden] = useState(false)
@@ -147,7 +173,7 @@ function HeroBookingDock({ hotels, slug }: { hotels: HotelLike[]; slug: Branch['
       id="hero-booking-bar"
       aria-hidden={hidden}
       className={cn(
-        'z-40 w-full bg-white transition-[transform,opacity,visibility] duration-300 ease-out',
+        'hidden z-40 w-full bg-white transition-[transform,opacity,visibility] duration-300 ease-out lg:block',
         'lg:fixed lg:inset-x-0 lg:bottom-0 lg:shadow-[0_-8px_24px_rgba(90,58,46,0.08)]',
         hidden && 'lg:invisible lg:translate-y-full lg:opacity-0'
       )}
@@ -179,13 +205,7 @@ function HeroSlider({ branch, slides }: { branch: Branch; slides: string[] }) {
 
   return (
     <section className="bg-white px-3 pb-0 pt-3 md:px-4 md:pt-4">
-      {/*
-        Fixed height (not tied to the live header height) so the hero never
-        resizes while the header shrinks on scroll. 16rem = header (~9rem)
-        + top padding (1rem) + booking bar (~5.5rem), so the hero and the
-        booking bar fit exactly in the first screen.
-      */}
-      <div className="relative h-[calc(100svh-16rem)] min-h-[300px] w-full overflow-hidden">
+      <div className="relative h-[calc(100svh/var(--page-scale)-var(--header-h,9rem)-5rem)] min-h-[220px] w-full overflow-hidden lg:h-[calc(100svh/var(--page-scale)-16rem)] lg:min-h-[300px]">
         {slides.slice(0, total).map((src, i) => (
           <div
             key={src + i}
@@ -261,22 +281,33 @@ function HeroSlider({ branch, slides }: { branch: Branch; slides: string[] }) {
 }
 
 
+const WELCOME_COPY: Record<Branch['slug'], string> = {
+  karachi:
+    "On Karachi's Clifton seafront, Grand Azure pairs contemporary comfort with the warmth and energy of the coast. Discover thoughtfully appointed rooms and suites, distinctive dining, and welcoming spaces for business and celebrations. With the Arabian Sea and the city's best-loved destinations close at hand, every stay offers a relaxed base from which to experience Karachi.",
+  islamabad:
+    "Set among landscaped gardens beneath the Margalla Hills, Grand Azure Islamabad offers a calm retreat in Pakistan's capital. Light-filled rooms, inviting dining and refined spaces for business, family and leisure make each stay feel effortless. Explore the city's landmarks or unwind in the quiet of the gardens.",
+  lahore:
+    "In the cultural heart of Lahore, Grand Azure brings together heritage-inspired architecture, contemporary comfort and the warmth of Punjabi hospitality. Hand-crafted woodwork and carved details echo the city's history, while thoughtfully appointed rooms, destination dining and welcoming spaces for business, celebrations and leisure make every stay distinctly local.",
+}
+
 function Intro({ branch }: { branch: Branch }) {
   return (
-    <section className="pattern-arch py-16 md:py-24">
+    <section className="welcome-section py-16 md:py-24">
       <div className="page-inner text-center">
         <Reveal>
-          <p className="eyebrow">A stay in {branch.city}</p>
+          <h2 className="mx-auto max-w-[1200px] font-display text-[clamp(2.4rem,5vw,5rem)] leading-[1.04] text-heading">
+            <span className="block">Welcome to</span>
+            <span className="block">{branch.name}</span>
+          </h2>
         </Reveal>
-        <Reveal delay={90}>
-          <h2 className="section-title mt-3">{branch.name}</h2>
+        <Reveal delay={100}>
+          <p className="section-kicker mt-5 leading-snug">
+            {branch.tagline}
+          </p>
         </Reveal>
-        <Reveal delay={160}>
-          <p className="section-kicker mt-3">{branch.tagline}</p>
-        </Reveal>
-        <Reveal delay={240}>
-          <div className="mx-auto mt-6 max-w-[760px]">
-            <ReadMore text={branch.intro} />
+        <Reveal delay={200}>
+          <div className="mx-auto mt-7 max-w-[1200px]">
+            <ReadMore text={WELCOME_COPY[branch.slug]} lines={3} chevron />
           </div>
         </Reveal>
       </div>
@@ -709,7 +740,7 @@ function Accommodation({
             </Reveal>
 
             {/* Image + perks overlay (opens ON the picture, like the reference) */}
-            <Reveal delay={100} className="relative min-h-[340px] overflow-hidden sm:min-h-[420px] lg:min-h-[520px]">
+            <Reveal delay={100} className="relative min-h-[340px] overflow-hidden sm:min-h-[420px] lg:min-h-[670px]">
               <div key={image} className="absolute inset-0 animate-[fadeInUp_0.5s_ease]">
                 <SafeImage src={image} alt={room.name} fill className="object-cover" sizes="(min-width: 1024px) 50vw, 100vw" />
               </div>
@@ -746,18 +777,92 @@ function Accommodation({
 function Dining({
   branch,
   diningImages,
+  menus,
+  hotelId,
+  restaurants,
+  diningIntro,
 }: {
   branch: Branch
   diningImages: Record<string, [string, string]>
+  menus: VenueMenu[]
+  hotelId?: number
+  restaurants: DiningRestaurant[]
+  diningIntro?: string | null
 }) {
-  const venues = branch.dining.venues
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const venues = useMemo(() => {
+    if (!restaurants.length) {
+      return branch.dining.venues.map((item) => ({
+        id: item.id,
+        name: item.name,
+        cuisine: item.cuisine,
+        description: item.description,
+        hours: item.hours,
+        images: diningImages[item.id] ?? ['/images/amenities/restaurant.jpg', '/images/hero-room.jpg'],
+        phone: branch.contact.phone,
+        email: branch.contact.email,
+        menuUrl: null as string | null,
+        menuFileName: null as string | null,
+        acceptsBookings: true,
+      }))
+    }
+
+    return [...restaurants]
+      .sort((a, b) => a.display_order - b.display_order || a.restaurant_name.localeCompare(b.restaurant_name))
+      .map((item, index) => {
+        const staticVenue = branch.dining.venues.find((venue) => venue.name === item.restaurant_name)
+        const fallbackPhotos = staticVenue
+          ? diningImages[staticVenue.id]
+          : Object.values(diningImages)[index % Math.max(1, Object.keys(diningImages).length)]
+        const openingHours = typeof item.opening_hours === 'string'
+          ? item.opening_hours
+          : item.opening_hours?.display
+        const legacyHours = [item.open_time, item.close_time].filter(Boolean).join(' – ')
+        return {
+          id: String(item.restaurant_id),
+          name: item.restaurant_name,
+          cuisine: item.cuisine_type ?? '',
+          description: item.description ?? '',
+          hours: openingHours || legacyHours || staticVenue?.hours || '',
+          images: item.images.length >= 2 ? item.images : fallbackPhotos ?? ['/images/amenities/restaurant.jpg', '/images/hero-room.jpg'],
+          phone: item.phone || branch.contact.phone,
+          email: item.email || branch.contact.email,
+          menuUrl: item.menu_url,
+          menuFileName: item.menu_file_name,
+          acceptsBookings: item.accepts_bookings,
+        }
+      })
+  }, [branch, diningImages, restaurants])
   const [active, setActive] = useState(0)
   const [more, setMore] = useState(false)
-  const venue = venues[active]
+  const [mobilePhoto, setMobilePhoto] = useState(0)
+  const queryRestaurant = searchParams.get('restaurant')
+  const queryIndex = venues.findIndex((venue) => venue.id === queryRestaurant)
+  const activeIndex = queryIndex >= 0 ? queryIndex : active
+  const venue = venues[activeIndex]
+  const menu = venue && menus.find(
+    (item) =>
+      item.hotelSlug === branch.slug &&
+      item.venueId === venue.id &&
+      (item.kind ?? 'dining') === 'dining'
+  )
+  const photos = venue?.images.slice(0, 2) ?? []
+
+  function chooseVenue(index: number) {
+    setActive(index)
+    setMore(false)
+    setMobilePhoto(0)
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('restaurant', venues[index].id)
+    router.replace(`${pathname}?${params.toString()}#dining`, { scroll: false })
+  }
 
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === 'ArrowRight') setActive((i) => (i + 1) % venues.length)
-    if (e.key === 'ArrowLeft') setActive((i) => (i - 1 + venues.length) % venues.length)
+    if (!venues.length) return
+    if (e.key === 'ArrowRight') chooseVenue((activeIndex + 1) % venues.length)
+    if (e.key === 'ArrowLeft') chooseVenue((activeIndex - 1 + venues.length) % venues.length)
   }
 
   return (
@@ -771,33 +876,30 @@ function Dining({
             <p className="section-kicker mt-3">{branch.dining.subtitle}</p>
           </Reveal>
           <Reveal delay={160}>
-            <p className="section-lead mx-auto mt-6">{branch.dining.intro}</p>
+            <p className="section-lead mx-auto mt-6">{diningIntro || branch.dining.intro}</p>
           </Reveal>
         </div>
         <div
           role="tablist"
           aria-label="Dining venues"
           onKeyDown={onKey}
-          className="mt-10 flex justify-center gap-8 overflow-x-auto border-b border-border"
+          className="mt-10 flex justify-start gap-6 overflow-x-auto border-b border-border px-1 md:justify-center md:gap-8"
         >
           {venues.map((v, i) => (
             <button
               key={v.id}
               type="button"
               role="tab"
-              aria-selected={i === active}
-              tabIndex={i === active ? 0 : -1}
-              onClick={() => {
-                setActive(i)
-                setMore(false)
-              }}
+              aria-selected={i === activeIndex}
+              tabIndex={i === activeIndex ? 0 : -1}
+              onClick={() => chooseVenue(i)}
               className={cn(
                 'relative shrink-0 pb-3 text-[15px] font-medium',
-                i === active ? 'text-heading' : 'text-[#8A7A72] hover:text-heading'
+                i === activeIndex ? 'text-heading' : 'text-[#8A7A72] hover:text-heading'
               )}
             >
               {v.name}
-              {i === active && (
+              {i === activeIndex && (
                 <span className="absolute inset-x-2 -bottom-px h-[2px] bg-primary" />
               )}
             </button>
@@ -818,28 +920,89 @@ function Dining({
                 {more ? 'Read Less' : 'Read More'}
               </button>
               <p className="mt-4 text-[14px] text-body">
-                {venue.cuisine} · {venue.hours}
+                {[venue.cuisine, venue.hours].filter(Boolean).join(' · ')}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/restaurant" className="btn-outline">
-                  Reserve a Table
-                </Link>
-                <Link href="/restaurant" className="btn-primary">
-                  Order Online
-                </Link>
-                <Link href="/restaurant" className="btn-outline">
-                  Order to Room
-                </Link>
+                {venue.acceptsBookings && (
+                  <Link
+                    href={`/book-table?destination=${branch.slug}&restaurant=${encodeURIComponent(venue.id)}&venue=${encodeURIComponent(venue.name)}${hotelId ? `&hotelId=${hotelId}` : ''}`}
+                    className="btn-primary"
+                  >
+                    Book a Table
+                  </Link>
+                )}
+                {venue.phone && (
+                  <a
+                    href={`tel:${venue.phone.replace(/[^\d+]/g, '')}`}
+                    aria-label={`Call ${venue.name}`}
+                    title={`Call ${venue.name}`}
+                    className="btn-outline h-11 w-11 p-0 md:h-auto md:w-auto md:gap-2 md:px-5"
+                  >
+                    <Phone className="h-4 w-4" />
+                    <span className="sr-only md:not-sr-only">Call</span>
+                  </a>
+                )}
+                {venue.email && (
+                  <a
+                    href={`mailto:${venue.email}`}
+                    aria-label={`Email ${venue.name}`}
+                    title={`Email ${venue.name}`}
+                    className="btn-outline h-11 w-11 p-0 md:h-auto md:w-auto md:gap-2 md:px-5"
+                  >
+                    <Mail className="h-4 w-4" />
+                    <span className="sr-only md:not-sr-only">Email</span>
+                  </a>
+                )}
+                {(venue.menuUrl || menu) && (
+                  <a href={venue.menuUrl || menu?.url} target="_blank" rel="noopener noreferrer" download={venue.menuFileName || undefined} className="btn-outline">
+                    <Download className="mr-2 h-4 w-4" />
+                    Download Menu
+                  </a>
+                )}
               </div>
             </Reveal>
-            <Reveal delay={100} className="grid grid-cols-2 gap-3">
-              {(diningImages[venue.id] ?? ['/images/amenities/restaurant.jpg', '/images/hero-room.jpg']).map(
-                (src, i) => (
-                  <div key={src + i} className="relative h-[280px] overflow-hidden md:h-[420px]">
-                    <SafeImage src={src} alt={`${venue.name} ${i + 1}`} fill className="object-cover" sizes="28vw" />
+            <Reveal delay={100}>
+              <div className="relative overflow-hidden md:hidden">
+                <div className="relative h-[300px]">
+                  <SafeImage
+                    key={photos[mobilePhoto]}
+                    src={photos[mobilePhoto] ?? '/images/amenities/restaurant.jpg'}
+                    alt={`${venue.name} dining ${mobilePhoto + 1}`}
+                    fill
+                    unoptimized={photos[mobilePhoto]?.startsWith('https://')}
+                    className="object-cover"
+                    sizes="100vw"
+                  />
+                </div>
+                {photos.length > 1 && (
+                  <>
+                    <button type="button" aria-label="Previous restaurant photo" onClick={() => setMobilePhoto((index) => (index - 1 + photos.length) % photos.length)} className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 text-heading shadow">
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button type="button" aria-label="Next restaurant photo" onClick={() => setMobilePhoto((index) => (index + 1) % photos.length)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 text-heading shadow">
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                    <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
+                      {photos.map((_, index) => <button key={index} type="button" aria-label={`Show photo ${index + 1}`} onClick={() => setMobilePhoto(index)} className={cn('h-2 w-2 rounded-full', mobilePhoto === index ? 'bg-white' : 'bg-white/50')} />)}
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="hidden grid-cols-2 gap-3 md:grid">
+                {photos.map((src, index) => (
+                  <div key={`${src}-${index}`} className="relative h-[280px] overflow-hidden lg:h-[420px]">
+                    <SafeImage
+                      key={src}
+                      src={src}
+                      alt={`${venue.name} ${index + 1}`}
+                      fill
+                      unoptimized={src.startsWith('https://')}
+                      className="object-cover"
+                      sizes="28vw"
+                    />
                   </div>
-                )
-              )}
+                ))}
+              </div>
             </Reveal>
           </div>
         )}
@@ -867,7 +1030,12 @@ function Meetings({ branch, image }: { branch: Branch; image: string }) {
             </div>
           </Reveal>
           <Reveal delay={220}>
-            <Link href={`/book?destination=${branch.slug}`} className="btn-outline mt-8">
+            <Link
+              href={`/rfp?destination=${branch.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-outline mt-8"
+            >
               Request For Proposal
             </Link>
           </Reveal>
@@ -943,16 +1111,37 @@ function Offers({ branch, images }: { branch: Branch; images: string[] }) {
   return (
     <section id="offers" className="scroll-mt-[var(--header-h,8.5rem)] bg-white py-16 md:py-24">
       <div className="page-inner">
-        <Reveal>
-          <p className="eyebrow">Exclusive</p>
-        </Reveal>
-        <Reveal delay={80}>
-          <h2 className="section-title mt-3">Offers</h2>
-        </Reveal>
-        <div className="mt-10 grid gap-6 md:grid-cols-2">
+        <div className="mx-auto max-w-[900px] text-center">
+          <Reveal>
+            <h2 className="section-title">Special Offers</h2>
+          </Reveal>
+          <Reveal delay={80}>
+            <p className="section-kicker mt-3">Exclusive Hotel Deals</p>
+          </Reveal>
+          <Reveal delay={160}>
+            <p className="section-lead mx-auto mt-5">
+              Discover seasonal stays, dining and celebration packages across Grand Azure hotels.
+              Find an offer that makes your next visit even more memorable.
+            </p>
+          </Reveal>
+        </div>
+        <div className="mt-10 grid gap-8 md:grid-cols-2">
           {branch.offers.map((offer, i) => (
-            <Reveal key={offer.id} delay={i * 90} as="article" className="hover-lift group overflow-hidden border border-border bg-white">
-              <div className="relative h-48 overflow-hidden">
+            <Reveal
+              key={offer.id}
+              delay={i * 90}
+              as="article"
+              className={cn(
+                'hover-lift group overflow-hidden border border-border',
+                i % 2 === 0 ? 'bg-cream' : 'bg-white'
+              )}
+            >
+              <div className="px-6 pt-6">
+                <span className="text-[12px] uppercase tracking-[0.12em] text-primary">{offer.badge}</span>
+                <h3 className="mt-2 font-display text-[22px] text-heading">{offer.title}</h3>
+                <p className="mt-3 text-[16px] leading-[1.7] text-body">{offer.description}</p>
+              </div>
+              <div className="relative mt-5 h-56 overflow-hidden">
                 <SafeImage
                   src={images[i % images.length]}
                   alt={offer.title}
@@ -961,29 +1150,70 @@ function Offers({ branch, images }: { branch: Branch; images: string[] }) {
                   sizes="50vw"
                 />
               </div>
-              <div className="p-6">
-                <span className="text-[12px] uppercase tracking-[0.12em] text-primary">{offer.badge}</span>
-                <h3 className="mt-2 font-display text-[22px] text-heading">{offer.title}</h3>
-                <p className="mt-3 text-[16px] leading-[1.7] text-body">{offer.description}</p>
+              <div className="flex items-center justify-between gap-4 p-6">
                 <Link
-                  href={`/book?destination=${branch.slug}`}
-                  className="mt-5 inline-block text-[14px] font-medium text-heading underline underline-offset-4 hover:text-primary"
+                  href={`/offers/${offer.id}`}
+                  className="text-[14px] font-medium text-heading underline underline-offset-4 hover:text-primary"
                 >
-                  View Offer
+                  Read More
+                </Link>
+                <Link
+                  href={`/book?destination=${branch.slug}&offer=${offer.id}`}
+                  className="btn-primary"
+                >
+                  Book Offer
                 </Link>
               </div>
             </Reveal>
           ))}
+        </div>
+        <div className="mt-10 flex justify-center">
+          <Link
+            href="/offers"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-outline"
+          >
+            View More Offers
+          </Link>
         </div>
       </div>
     </section>
   )
 }
 
-function Wellness({ branch, image }: { branch: Branch; image: string }) {
+function Wellness({
+  branch,
+  image,
+  slides,
+  menus,
+}: {
+  branch: Branch
+  image: string
+  slides: { src: string; alt: string }[]
+  menus: VenueMenu[]
+}) {
+  const treatmentMenuId = `${branch.slug}-wellness-treatment-menu`
+  const treatmentMenu = menus.find(
+    (item) =>
+      item.hotelSlug === branch.slug &&
+      item.venueId === treatmentMenuId &&
+      item.kind === 'wellness'
+  )
+  const treatmentDetails = branch.wellness.treatments
+    .map((treatment) => `${treatment.name} (${treatment.duration}): ${treatment.description}`)
+    .join(' ')
+  const description =
+    `${branch.wellness.description} Our treatment selection includes ${treatmentDetails} ` +
+    `After your treatment, unwind with ${branch.wellness.amenities.join(', ')}.`
+  const wellnessSlides = [
+    { src: image, alt: `${branch.wellness.spaName} treatment room` },
+    ...slides,
+  ].filter((slide, index, list) => list.findIndex((item) => item.src === slide.src) === index)
+
   return (
     <section id="wellness" className="scroll-mt-[var(--header-h,8.5rem)] bg-white py-16 md:py-24">
-      <div className="page-inner grid items-center gap-12 lg:grid-cols-2">
+      <div className="page-inner grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
         <div>
           <Reveal>
             <p className="eyebrow">{branch.wellness.eyebrow}</p>
@@ -998,7 +1228,7 @@ function Wellness({ branch, image }: { branch: Branch; image: string }) {
           </Reveal>
           <Reveal delay={160}>
             <div className="mt-5">
-              <ReadMore text={branch.wellness.description} />
+              <ReadMore text={description} lines={4} />
             </div>
           </Reveal>
           <p className="mt-4 text-[14px] text-body">{branch.wellness.hours}</p>
@@ -1006,43 +1236,48 @@ function Wellness({ branch, image }: { branch: Branch; image: string }) {
             <Link href="/book" className="btn-outline">
               Book Appointment
             </Link>
-            <a href="#wellness" className="text-[14px] font-medium text-heading underline underline-offset-4">
-              Treatment Menu
-            </a>
           </div>
-          <ul className="mt-8 space-y-3">
-            {branch.wellness.treatments.map((t) => (
-              <li key={t.name} className="border-b border-border pb-3">
-                <p className="font-display text-[20px] text-heading">
-                  {t.name} <span className="font-sans text-[14px] text-body">· {t.duration}</span>
-                </p>
-                <p className="text-[14px] text-body">{t.description}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-6 text-[14px] text-body">{branch.wellness.amenities.join(' · ')}</p>
+          <div className="mt-7 border-t border-border pt-5">
+            {treatmentMenu && (
+              <a
+                href={treatmentMenu.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-[14px] font-medium text-heading hover:text-primary"
+              >
+                <Download className="h-4 w-4" />
+                {branch.wellness.spaName} Treatment Menu
+              </a>
+            )}
+          </div>
         </div>
-        <Reveal delay={120} className="relative min-h-[420px] overflow-hidden">
-          <SafeImage
-            src={image}
-            alt={branch.wellness.spaName}
-            fill
-            className="object-cover transition-transform duration-500 hover:scale-[1.04]"
-            sizes="50vw"
-          />
-        </Reveal>
+        <SectionImageCarousel slides={wellnessSlides} delay={120} />
       </div>
     </section>
   )
 }
 
-function Weddings({ branch, image }: { branch: Branch; image: string }) {
+function Weddings({
+  branch,
+  image,
+  slides,
+}: {
+  branch: Branch
+  image: string
+  slides: { src: string; alt: string }[]
+}) {
+  const weddingDescription =
+    `${branch.weddings.description} ${branch.weddings.capacity}. ` +
+    `Celebration details can include ${branch.weddings.highlights.join(', ').toLowerCase()}.`
+  const weddingSlides = [
+    { src: image, alt: 'Candlelit celebration table' },
+    ...slides,
+  ].filter((slide, index, list) => list.findIndex((item) => item.src === slide.src) === index)
+
   return (
     <section id="weddings" className="scroll-mt-[var(--header-h,8.5rem)] bg-white py-16 md:py-24">
       <div className="page-inner grid items-center gap-12 lg:grid-cols-2">
-        <Reveal className="relative min-h-[400px] overflow-hidden order-1 lg:order-none">
-          <SafeImage src={image} alt={branch.weddings.venueName} fill className="object-cover" sizes="50vw" />
-        </Reveal>
+        <SectionImageCarousel slides={weddingSlides} className="order-1 lg:order-none" />
         <div>
           <Reveal>
             <p className="eyebrow">{branch.weddings.eyebrow}</p>
@@ -1051,20 +1286,84 @@ function Weddings({ branch, image }: { branch: Branch; image: string }) {
             <h2 className="section-title mt-3">{branch.weddings.venueName}</h2>
           </Reveal>
           <Reveal delay={160}>
-            <p className="section-lead mt-5 max-w-none">{branch.weddings.description}</p>
+            <div className="mt-5">
+              <ReadMore text={weddingDescription} lines={4} />
+            </div>
           </Reveal>
-          <p className="mt-4 text-[14px] uppercase tracking-[0.04em] text-heading">{branch.weddings.capacity}</p>
-          <ul className="mt-6 space-y-2 text-[16px] text-body">
-            {branch.weddings.highlights.map((h) => (
-              <li key={h}>· {h}</li>
-            ))}
-          </ul>
-          <Link href="#contact" className="btn-outline mt-8">
-            Enquire
+          <Link
+            href={`/rfp?destination=${branch.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-outline mt-8"
+          >
+            Request for Proposal
           </Link>
         </div>
       </div>
     </section>
+  )
+}
+
+function SectionImageCarousel({
+  slides,
+  delay = 0,
+  className,
+}: {
+  slides: { src: string; alt: string }[]
+  delay?: number
+  className?: string
+}) {
+  const [active, setActive] = useState(0)
+  const current = slides[active] ?? slides[0]
+
+  if (!current) return null
+
+  return (
+    <Reveal delay={delay} className={cn('mx-auto w-full lg:max-w-[520px]', className)}>
+      <div className="relative aspect-[4/3] overflow-hidden lg:aspect-[4/5]">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={current.src}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="absolute inset-0"
+          >
+            <SafeImage
+              src={current.src}
+              alt={current.alt}
+              fill
+              className="object-cover"
+              sizes="50vw"
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <p className="min-w-0 text-[14px] text-body">{current.alt}</p>
+        {slides.length > 1 && (
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              aria-label="Previous image"
+              onClick={() => setActive((index) => (index - 1 + slides.length) % slides.length)}
+              className="flex h-10 w-10 items-center justify-center text-heading hover:bg-cream"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next image"
+              onClick={() => setActive((index) => (index + 1) % slides.length)}
+              className="flex h-10 w-10 items-center justify-center text-heading hover:bg-cream"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </Reveal>
   )
 }
 
@@ -1158,6 +1457,7 @@ function Gallery({
   const tabs: Array<'All' | GalleryCategory> = ['All', 'Hotel', 'Rooms', 'Dining', 'Meetings', 'Facilities']
   const [tab, setTab] = useState<(typeof tabs)[number]>('All')
   const [lightbox, setLightbox] = useState<number | null>(null)
+  const [visibleCount, setVisibleCount] = useState(GALLERY_PAGE_SIZE)
   const filtered = useMemo(
     () => (tab === 'All' ? items : items.filter((i) => i.category === tab)),
     [items, tab]
@@ -1174,14 +1474,23 @@ function Gallery({
             <p className="section-kicker mt-3">{branch.city}</p>
           </Reveal>
         </div>
-        <div className="mt-8 flex flex-wrap justify-center gap-6 border-b border-border">
+        <div
+          role="group"
+          aria-label="Gallery categories"
+          className="mt-8 flex w-full justify-start gap-5 overflow-x-auto border-b border-border px-1 md:justify-center md:overflow-visible"
+        >
           {tabs.map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setTab(t)}
+              aria-pressed={tab === t}
+              onClick={() => {
+                setTab(t)
+                setVisibleCount(GALLERY_PAGE_SIZE)
+                setLightbox(null)
+              }}
               className={cn(
-                'relative pb-3 text-[15px] font-medium',
+                'relative shrink-0 pb-3 text-[14px] font-medium sm:text-[15px]',
                 tab === t ? 'text-heading' : 'text-[#8A7A72]'
               )}
             >
@@ -1190,29 +1499,50 @@ function Gallery({
             </button>
           ))}
         </div>
-        <div className="mt-8 columns-1 gap-3 sm:columns-2 lg:columns-3">
-          {filtered.map((img, i) => (
-            <button
-              key={img.src + img.alt}
-              type="button"
-              onClick={() => setLightbox(i)}
-              className="group relative mb-3 block w-full overflow-hidden"
-            >
-              <div className="relative aspect-[4/3]">
+        <div className="mt-8 grid auto-rows-[200px] grid-cols-1 gap-3 sm:auto-rows-[280px] sm:grid-cols-2 lg:auto-rows-[300px] lg:grid-cols-3">
+          <AnimatePresence mode="popLayout">
+            {filtered.slice(0, visibleCount).map((img, i) => (
+              <motion.button
+                key={`${tab}-${img.src}-${img.alt}`}
+                type="button"
+                aria-label={`View ${img.alt}`}
+                onClick={() => setLightbox(i)}
+                layout
+                initial={{ opacity: 0, y: 20, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                transition={{ duration: 0.28, delay: Math.min(i * 0.035, 0.2) }}
+                className={cn(
+                  'group relative overflow-hidden',
+                  i % 5 === 0 || i % 5 === 3 ? 'row-span-2' : 'row-span-1'
+                )}
+              >
                 <SafeImage
                   src={img.src}
                   alt={img.alt}
                   fill
                   className="object-cover transition duration-500 group-hover:grayscale"
-                  sizes="33vw"
+                  sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
                 />
-                <span className="absolute bottom-3 left-3 font-display text-[16px] text-white opacity-0 transition-opacity duration-500 group-hover:opacity-100">
+                <span className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                <span className="absolute bottom-3 left-3 font-display text-[16px] text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100">
                   {img.alt}
                 </span>
-              </div>
-            </button>
-          ))}
+              </motion.button>
+            ))}
+          </AnimatePresence>
         </div>
+        {filtered.length > visibleCount && (
+          <div className="mt-8 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((count) => Math.min(count + GALLERY_PAGE_SIZE, filtered.length))}
+              className="btn-outline min-h-11 min-w-32"
+            >
+              Load More
+            </button>
+          </div>
+        )}
       </div>
       {lightbox !== null && filtered[lightbox] && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4" role="dialog" aria-modal>
@@ -1273,9 +1603,23 @@ function Contact({ branch, mapSrc, hotels }: { branch: Branch; mapSrc: string; h
           </Reveal>
           <p className="mt-8 text-[13px] font-medium uppercase tracking-[0.12em] text-primary">Contact Details</p>
           <p className="mt-3 text-[16px] text-body">{branch.contact.address}</p>
-          <p className="text-[16px] text-body">T: {branch.contact.phone}</p>
+          <a
+            href={`tel:${branch.contact.phone.replace(/[^\d+]/g, '')}`}
+            aria-label={`Call Grand Azure ${branch.city}`}
+            className="mt-1 inline-flex items-center gap-2 text-[15px] text-body hover:text-primary"
+          >
+            <Phone className="h-4 w-4 shrink-0" />
+            <span>T: {branch.contact.phone}</span>
+          </a>
           {branch.contact.fax && <p className="text-[16px] text-body">F: {branch.contact.fax}</p>}
-          <p className="text-[16px] text-body">E: {branch.contact.email}</p>
+          <a
+            href={`mailto:${branch.contact.email}`}
+            aria-label={`Email Grand Azure ${branch.city}`}
+            className="mt-1 inline-flex items-center gap-2 text-[15px] text-body hover:text-primary"
+          >
+            <Mail className="h-4 w-4 shrink-0" />
+            <span className="break-all">E: {branch.contact.email}</span>
+          </a>
           <div className="mt-8 flex flex-wrap gap-3">
             {branches
               .filter((b) => b.slug !== branch.slug)
@@ -1289,7 +1633,7 @@ function Contact({ branch, mapSrc, hotels }: { branch: Branch; mapSrc: string; h
         <iframe
           title={`${branch.city} map`}
           src={mapSrc}
-          className="h-[420px] w-full border-0"
+          className="h-[280px] w-full border-0 sm:h-[360px] lg:h-[420px]"
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
         />

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import PublicShell from '@/components/guest-portal/PublicShell'
 import HotelDetailWithBooking from '@/components/guest-portal/HotelDetailWithBooking'
 import { getBranch } from '@/lib/constants/branches'
+import { getVenueMenus } from '@/lib/guest-forms/store'
 import {
   branchForHotel,
   findHotelForBranch,
@@ -10,6 +11,7 @@ import {
 import {
   getHotelById,
   getPublicHotels,
+  getPublicRestaurants,
   getPublicRatePlans,
   getPublicRoomTypes,
   getRoomAmenitiesByHotel,
@@ -37,7 +39,7 @@ export default async function HotelDetailPage({
   if (!branch) notFound()
 
   const resolvedId = hotel?.hotel_id
-  const [viewer, roomTypes, roomAmenities, allRoomTypes, seasonalPricing, ratePlans] =
+  const [viewer, roomTypes, roomAmenities, allRoomTypes, seasonalPricing, ratePlans, menus, allRestaurants] =
     await Promise.all([
       getViewerContext(),
       resolvedId ? getRoomTypesByHotel(resolvedId) : Promise.resolve([]),
@@ -45,7 +47,12 @@ export default async function HotelDetailPage({
       getPublicRoomTypes(),
       getSeasonalPricingHighlights(),
       getPublicRatePlans(),
+      getVenueMenus(),
+      getPublicRestaurants(),
     ])
+  const diningRestaurants = resolvedId
+    ? allRestaurants.filter((restaurant) => restaurant.hotel_id === resolvedId)
+    : []
 
   return (
     <PublicShell
@@ -63,6 +70,8 @@ export default async function HotelDetailPage({
         allRoomTypes={allRoomTypes}
         seasonalPricing={seasonalPricing}
         ratePlans={ratePlans}
+        menus={menus}
+        diningRestaurants={diningRestaurants}
         userEmail={viewer.userEmail}
         isAuthenticated={viewer.isAuthenticated}
       />

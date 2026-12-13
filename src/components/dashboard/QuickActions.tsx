@@ -56,10 +56,10 @@ export default function QuickActions() {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.2 }}
-      className="bg-white rounded-2xl border border-slate-100 shadow-card p-6"
+      className="dashboard-card rounded-xl p-4"
     >
-      <h3 className="font-bold text-slate-900 text-lg mb-4">Quick Actions</h3>
-      <div className="grid grid-cols-3 gap-3">
+      <h3 className="mb-3 text-sm font-semibold text-warm-900">Quick actions</h3>
+      <div className="grid grid-cols-3 gap-2">
         {actions.map((action, idx) => {
           const Icon = action.icon
           return (
@@ -68,15 +68,13 @@ export default function QuickActions() {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.3 + idx * 0.05 }}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
             >
               <Link
                 href={action.href}
-                className={`flex flex-col items-center gap-2 p-4 rounded-xl ${action.gradient} ${action.shadow} transition-all duration-200 hover:opacity-90`}
+                className={`flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-lg px-2 py-2 ${action.gradient} ${action.shadow} transition-opacity hover:opacity-90`}
               >
-                <Icon className={`w-5 h-5 ${action.text}`} />
-                <span className={`text-xs font-semibold ${action.text} text-center leading-tight`}>
+                <Icon className={`h-4 w-4 ${action.text}`} />
+                <span className={`text-[10px] font-semibold ${action.text} text-center leading-tight`}>
                   {action.label}
                 </span>
               </Link>

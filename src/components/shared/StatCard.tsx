@@ -12,18 +12,18 @@ interface StatCardProps {
   icon: ComponentType<{ className?: string }>
   iconColor: string
   iconBg: string
-  trend?: number
+  trend?: number | null
   trendLabel?: string
   delay?: number
   accent?: 'azure' | 'gold' | 'emerald' | 'rose' | 'violet'
 }
 
 const accentStyles = {
-  azure:   { bar: 'gradient-azure',  glow: 'shadow-azure' },
-  gold:    { bar: 'gradient-gold',   glow: 'shadow-gold'  },
-  emerald: { bar: 'bg-emerald-500',  glow: ''             },
-  rose:    { bar: 'bg-rose-500',     glow: ''             },
-  violet:  { bar: 'bg-violet-500',   glow: ''             },
+  azure: 'bg-sky-50 text-sky-700',
+  gold: 'bg-amber-50 text-amber-800',
+  emerald: 'bg-emerald-50 text-emerald-700',
+  rose: 'bg-rose-50 text-rose-700',
+  violet: 'bg-violet-50 text-violet-700',
 }
 
 export default function StatCard({
@@ -46,61 +46,48 @@ export default function StatCard({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay, ease: 'easeOut' }}
-      whileHover={{ y: -2, transition: { duration: 0.2 } }}
-      className="relative bg-white rounded-2xl p-6 border border-border shadow-card hover:shadow-premium-lg hover:-translate-y-0.5 transition-all duration-300 overflow-hidden group premium-hover"
+      className="dashboard-card min-h-[100px] rounded-xl p-3"
     >
-      {/* Top accent bar */}
-      <div className={cn('absolute top-0 left-0 right-0 h-1 rounded-t-2xl', style.bar)} />
-
-      {/* Background decoration */}
-      <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-muted group-hover:bg-muted/80 transition-colors duration-300" />
-
-      <div className="relative">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', iconBg)}>
-            <Icon className={cn('w-6 h-6', iconColor)} />
-          </div>
-
-          {trend !== undefined && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: delay + 0.2 }}
-              className={cn(
-                'flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold',
-                isPositive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-rose-50 text-rose-700'
-              )}
+      <div className="flex h-full items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', iconBg, style)}>
+            <Icon className={cn('h-4 w-4', iconColor)} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-medium text-warm-600">{title}</p>
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: delay + 0.1 }}
+              className="mt-0.5 truncate text-lg font-semibold tabular-nums text-warm-900"
             >
-              {isPositive
-                ? <TrendingUp className="w-3 h-3" />
-                : <TrendingDown className="w-3 h-3" />
-              }
-              {Math.abs(trend)}%
-            </motion.div>
-          )}
+              {value}
+            </motion.p>
+            {subtitle && <p className="truncate text-[10px] text-warm-600">{subtitle}</p>}
+          </div>
         </div>
-
-        {/* Value */}
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: delay + 0.1 }}
-          className="text-2xl font-bold text-foreground mb-1"
-        >
-          {value}
-        </motion.p>
-
-        {/* Title */}
-        <p className="text-sm font-medium text-muted-foreground">{title}</p>
-
-        {/* Subtitle / trend label */}
-        {(subtitle || trendLabel) && (
-          <p className="text-xs text-muted-foreground/80 mt-1">
-            {subtitle || trendLabel}
-          </p>
+        {trend !== undefined && (
+          <motion.span
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: delay + 0.2 }}
+            className={cn(
+              'mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+              isPositive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+            )}
+            aria-label={trend === null
+              ? `No previous data ${trendLabel ?? ''}`
+              : `${Math.abs(trend)} percent ${isPositive ? 'increase' : 'decrease'} ${trendLabel ?? ''}`}
+          >
+            {trend === null ? (
+              '-'
+            ) : (
+              <>
+                {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                {Math.abs(trend)}%
+              </>
+            )}
+          </motion.span>
         )}
       </div>
     </motion.div>

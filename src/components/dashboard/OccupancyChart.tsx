@@ -1,139 +1,93 @@
 'use client'
 
-import { motion } from 'framer-motion'
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, Cell
-} from 'recharts'
-import { BedDouble } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import ErrorState from '@/components/shared/ErrorState'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
 import { useHotelOccupancy } from '@/lib/hooks/useDashboard'
 
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-premium-lg min-w-[180px]">
-        <p className="font-semibold text-slate-800 mb-3">{label}</p>
-        {payload.map((entry: any, idx: number) => (
-          <div key={idx} className="flex items-center justify-between gap-4 text-sm mb-1">
-            <div className="flex items-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: entry.fill }} />
-              <span className="text-slate-500">{entry.name}</span>
-            </div>
-            <span className="font-semibold text-slate-800">{entry.value}</span>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  return null
-}
+const COLORS = ['#2563eb', '#10b981', '#d97706', '#e11d48']
 
 export default function OccupancyChart() {
-  const { data, loading } = useHotelOccupancy()
+  const { selectedBranchId } = useAdminBranch()
+  const { data, loading, error } = useHotelOccupancy()
+  const selectedHotel = data[0]
+  const isAllBranches = selectedBranchId === 'all'
+  const slices = selectedHotel ? [
+    { name: 'Occupied', value: selectedHotel.occupied },
+    { name: 'Available', value: selectedHotel.available },
+    { name: 'Dirty', value: selectedHotel.dirty },
+    { name: 'Maintenance', value: selectedHotel.maintenance },
+  ].filter((item) => item.value > 0) : []
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.4 }}
-      className="bg-white rounded-2xl border border-slate-100 shadow-card overflow-hidden"
-    >
-      {/* Header */}
-      <div className="p-6 border-b border-slate-100">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-slate-900 text-lg">Room Occupancy</h3>
-            <p className="text-slate-400 text-sm mt-0.5">Live status per property</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-azure-50 flex items-center justify-center">
-            <BedDouble className="w-5 h-5 text-azure-600" />
-          </div>
+    <section className="dashboard-card overflow-hidden rounded-xl" aria-labelledby="room-occupancy-title">
+      <header className="flex items-center justify-between border-b border-warm-200 px-4 py-3">
+        <div>
+          <h2 id="room-occupancy-title" className="text-sm font-semibold text-warm-900">Room occupancy</h2>
+          <p className="mt-0.5 text-xs text-warm-600">
+            {isAllBranches ? 'Room status across branches' : selectedHotel?.hotel_name ?? 'Live room status'}
+          </p>
         </div>
-      </div>
-
-      {/* Occupancy rates */}
-      <div className="px-6 pt-4 grid grid-cols-3 gap-3">
-        {loading ? (
-          [1, 2, 3].map(i => (
-            <div key={i} className="h-16 bg-slate-100 rounded-xl animate-pulse" />
-          ))
-        ) : (
-          data.map((hotel, idx) => (
-            <motion.div
-              key={hotel.hotel_name}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.5 + idx * 0.1 }}
-              className="text-center p-3 rounded-xl bg-slate-50 border border-slate-100"
-            >
-              <p className="text-2xl font-bold text-slate-900">{hotel.occupancy_rate}%</p>
-              <p className="text-xs text-slate-500 mt-0.5 leading-tight">{hotel.hotel_name}</p>
-            </motion.div>
-          ))
+        {!isAllBranches && selectedHotel && (
+          <span className="text-lg font-semibold tabular-nums text-warm-900">{selectedHotel.occupancy_rate}%</span>
         )}
-      </div>
+      </header>
 
-      {/* Bar Chart */}
-      <div className="p-6">
-        {loading ? (
-          <div className="h-52 flex items-center justify-center">
-            <div className="w-8 h-8 border-2 border-azure-200 border-t-azure-500 rounded-full animate-spin" />
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={data} barGap={4} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-              <XAxis
-                dataKey="hotel_name"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f8fafc', radius: 8 }} />
-              <Bar dataKey="occupied" name="Occupied" radius={[6, 6, 0, 0]} maxBarSize={40}>
-                {data.map((_, idx) => (
-                  <Cell key={idx} fill="#0e8ee6" />
-                ))}
-              </Bar>
-              <Bar dataKey="available" name="Available" radius={[6, 6, 0, 0]} maxBarSize={40}>
-                {data.map((_, idx) => (
-                  <Cell key={idx} fill="#10b981" />
-                ))}
-              </Bar>
-              <Bar dataKey="dirty" name="Dirty" radius={[6, 6, 0, 0]} maxBarSize={40}>
-                {data.map((_, idx) => (
-                  <Cell key={idx} fill="#f59e0b" />
-                ))}
-              </Bar>
-              <Bar dataKey="maintenance" name="Maintenance" radius={[6, 6, 0, 0]} maxBarSize={40}>
-                {data.map((_, idx) => (
-                  <Cell key={idx} fill="#f43f5e" />
-                ))}
-              </Bar>
+      <div className="p-3">
+        {error ? (
+          <ErrorState message={error} />
+        ) : loading ? (
+          <div className="h-[210px] animate-pulse rounded-lg bg-warm-100" />
+        ) : !data.length ? (
+          <p className="flex h-[210px] items-center justify-center text-sm text-warm-600">No room data available.</p>
+        ) : isAllBranches ? (
+          <ResponsiveContainer width="100%" height={210}>
+            <BarChart data={data} margin={{ top: 8, right: 4, left: -20, bottom: 0 }} barGap={2}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#eee9e1" vertical={false} />
+              <XAxis dataKey="hotel_name" tick={{ fill: '#78716c', fontSize: 10 }} axisLine={false} tickLine={false} />
+              <YAxis allowDecimals={false} tick={{ fill: '#78716c', fontSize: 10 }} axisLine={false} tickLine={false} />
+              <Tooltip />
+              <Bar dataKey="occupied" name="Occupied" fill={COLORS[0]} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="available" name="Available" fill={COLORS[1]} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="dirty" name="Dirty" fill={COLORS[2]} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="maintenance" name="Maintenance" fill={COLORS[3]} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
-        )}
-
-        {/* Legend */}
-        <div className="flex items-center justify-center gap-5 mt-2 flex-wrap">
-          {[
-            { color: '#0e8ee6', label: 'Occupied' },
-            { color: '#10b981', label: 'Available' },
-            { color: '#f59e0b', label: 'Dirty' },
-            { color: '#f43f5e', label: 'Maintenance' },
-          ].map(item => (
-            <div key={item.label} className="flex items-center gap-1.5">
-              <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-              <span className="text-xs text-slate-500">{item.label}</span>
+        ) : (
+          <div className="flex min-h-[210px] items-center justify-center gap-8">
+            <div className="relative h-[190px] w-[190px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={slices} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={3}>
+                    {slices.map((slice) => (
+                      <Cell key={slice.name} fill={COLORS[['Occupied', 'Available', 'Dirty', 'Maintenance'].indexOf(slice.name)]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xl font-semibold tabular-nums text-warm-900">{selectedHotel?.occupancy_rate ?? 0}%</span>
+                <span className="text-[10px] text-warm-600">occupied</span>
+              </div>
             </div>
-          ))}
-        </div>
+            <ul className="space-y-2 text-xs">
+              {[
+                ['Occupied', selectedHotel?.occupied ?? 0],
+                ['Available', selectedHotel?.available ?? 0],
+                ['Dirty', selectedHotel?.dirty ?? 0],
+                ['Maintenance', selectedHotel?.maintenance ?? 0],
+              ].map(([label, value], index) => (
+                <li key={label} className="flex items-center gap-2 text-warm-700">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: COLORS[index] }} />
+                  <span>{label}</span>
+                  <strong className="ml-auto pl-2 tabular-nums text-warm-900">{value}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-    </motion.div>
+    </section>
   )
 }

@@ -13,7 +13,10 @@ import { createClient } from '@/lib/supabase/client'
 import { formatCurrency, formatDate } from '@/lib/utils/formatters'
 import { vipColors } from '@/lib/constants/colors'
 import { cn } from '@/lib/utils/cn'
-import BookingStatusBadge from '@/components/bookings/BookingStatusBadge'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
+import StatusBadge from '@/components/shared/StatusBadge'
+import EmptyState from '@/components/shared/EmptyState'
 
 interface GuestProfile {
   guest_id: number
@@ -53,27 +56,25 @@ interface LoyaltyInfo {
 export default function GuestProfilePage() {
   const params = useParams()
   const id = parseInt(params.id as string)
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [guest, setGuest] = useState<GuestProfile | null>(null)
   const [bookings, setBookings] = useState<GuestBooking[]>([])
   const [loyalty, setLoyalty] = useState<LoyaltyInfo | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (branchLoading || selectedBranchId === null) return
+    let active = true
+    setLoading(true)
+    setGuest(null)
+    setBookings([])
+    setLoyalty(null)
     const fetchGuest = async () => {
       try {
         const supabase = createClient()
 
-        // Fetch guest
-        const { data: guestData } = await supabase
-          .from('guests')
-          .select('*')
-          .eq('guest_id', id)
-          .single()
-
-        setGuest(guestData)
-
         // Fetch bookings
-        const { data: bookingData } = await supabase
+        let bookingQuery = supabase
           .from('bookings')
           .select(`
             booking_id,
@@ -86,9 +87,13 @@ export default function GuestProfilePage() {
             hotels (hotel_name)
           `)
           .eq('guest_id', id)
+          .eq('is_deleted', false)
           .order('booking_id', { ascending: false })
+        if (selectedHotelId !== null) bookingQuery = bookingQuery.eq('hotel_id', selectedHotelId)
+        const { data: bookingData, error: bookingError } = await bookingQuery
+        if (bookingError) throw bookingError
 
-        setBookings((bookingData ?? []).map((b: any) => ({
+        const mappedBookings = (bookingData ?? []).map((b: any) => ({
           booking_id:      b.booking_id,
           confirmation_no: b.confirmation_no,
           check_in_date:   b.check_in_date,
@@ -97,10 +102,22 @@ export default function GuestProfilePage() {
           total_amount:    b.total_amount,
           booking_status:  b.booking_status,
           hotel_name:      b.hotels?.hotel_name ?? '',
-        })))
+        }))
+        if (active) setBookings(mappedBookings)
+        if (selectedHotelId !== null && mappedBookings.length === 0) {
+          return
+        }
+
+        const { data: guestData, error: guestError } = await supabase
+          .from('guests')
+          .select('*')
+          .eq('guest_id', id)
+          .single()
+        if (guestError) throw guestError
+        if (active) setGuest(guestData)
 
         // Fetch loyalty
-        const { data: loyaltyData } = await supabase
+        const { data: loyaltyData, error: loyaltyError } = await supabase
           .from('loyalty_program')
           .select(`
             card_number,
@@ -111,8 +128,9 @@ export default function GuestProfilePage() {
           `)
           .eq('guest_id', id)
           .single()
+        if (loyaltyError && loyaltyError.code !== 'PGRST116') throw loyaltyError
 
-        if (loyaltyData) {
+        if (loyaltyData && active) {
           setLoyalty({
             card_number:     loyaltyData.card_number,
             total_points:    loyaltyData.total_points,
@@ -124,12 +142,13 @@ export default function GuestProfilePage() {
       } catch (err) {
         console.error(err)
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     fetchGuest()
-  }, [id])
+    return () => { active = false }
+  }, [branchLoading, id, selectedBranchId, selectedHotelId])
 
   if (loading) {
     return (
@@ -159,27 +178,19 @@ export default function GuestProfilePage() {
   const totalStays = bookings.filter(b => b.booking_status === 'checked_out').length
 
   return (
-    <div className="space-y-6 pb-8 max-w-5xl mx-auto">
-
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-4"
-      >
-        <Link
-          href="/guests"
-          className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Guest Profile</h1>
-          <p className="text-slate-500 mt-0.5">
-            {guest.first_name} {guest.last_name}
-          </p>
-        </div>
-      </motion.div>
+    <div className="mx-auto max-w-5xl space-y-4 pb-8">
+      <PageHeader
+        title={`${guest.first_name} ${guest.last_name}`}
+        description="Guest profile and reservation history"
+        actions={
+          <Link
+            href="/guests"
+            className="inline-flex items-center gap-2 rounded-lg border border-warm-200 bg-white px-3 py-2 text-sm font-medium text-warm-700 hover:bg-warm-50"
+          >
+            <ArrowLeft className="h-4 w-4" /> Guests
+          </Link>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
@@ -340,10 +351,7 @@ export default function GuestProfilePage() {
 
             <div className="divide-y divide-slate-50">
               {bookings.length === 0 ? (
-                <div className="py-12 text-center">
-                  <BedDouble className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                  <p className="text-slate-400">No bookings found</p>
-                </div>
+                <EmptyState title="No bookings in this branch" description="This guest has no reservations in the current branch scope." icon={BedDouble} />
               ) : (
                 bookings.map((booking, idx) => (
                   <motion.div
@@ -359,11 +367,7 @@ export default function GuestProfilePage() {
                           <p className="font-semibold text-slate-800 text-sm">
                             {booking.confirmation_no}
                           </p>
-                          <BookingStatusBadge
-                            status={booking.booking_status}
-                            size="sm"
-                            showIcon={false}
-                          />
+                          <StatusBadge status={booking.booking_status} entity="booking" />
                         </div>
                         <p className="text-xs text-slate-500">
                           {booking.hotel_name

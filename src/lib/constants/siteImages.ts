@@ -93,7 +93,7 @@ export const siteImages: Record<Branch['slug'], BranchImages> = {
     ],
     wellness: A.spa,
     meetings: A.hall,
-    weddings: ph('WhatsApp Image 2025-09-12 at 8.08.21 AM.jpeg'),
+    weddings: C[1],
     experiences: [H.khiLobby, C[5]],
     experienceItems: [H.khiPool, thumb1, C[1], ph('WhatsApp Image 2025-09-07 at 6.10.44 AM.jpeg')],
     gallery: [
@@ -134,7 +134,7 @@ export const siteImages: Record<Branch['slug'], BranchImages> = {
     ],
     wellness: A.spa,
     meetings: A.hall,
-    weddings: ph('WhatsApp Image 2025-09-12 at 8.08.22 AM.jpeg'),
+    weddings: C[1],
     experiences: [H.isbHero, C[1]],
     experienceItems: [A.pool, thumb2, C[2], ph('WhatsApp Image 2025-09-07 at 6.12.46 AM.jpeg')],
     gallery: [
@@ -175,7 +175,7 @@ export const siteImages: Record<Branch['slug'], BranchImages> = {
     ],
     wellness: A.spa,
     meetings: A.hall,
-    weddings: ph('WhatsApp Image 2025-09-12 at 8.10.17 AM.jpeg'),
+    weddings: C[1],
     experiences: [H.lhrLobby, C[4]],
     experienceItems: [A.gym, thumb1, C[3], ph('WhatsApp Image 2025-09-07 at 6.15.37 AM.jpeg')],
     gallery: [

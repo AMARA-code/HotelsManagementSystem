@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Facebook, Instagram, Linkedin, Youtube, X as CloseIcon } from 'lucide-react'
+import { Facebook, Instagram, Linkedin, Mail, Phone, Youtube, X as CloseIcon } from 'lucide-react'
 import BrandMark from '@/components/guest-portal/BrandMark'
 import { branches, type Branch } from '@/lib/constants/branches'
 import { BRAND_NAME } from '@/lib/constants/brand'
-import { DEFAULT_BRANCH_SLUG, type HotelLike } from '@/lib/constants/hotelBranch'
+import { branchHref, DEFAULT_BRANCH_SLUG, type HotelLike } from '@/lib/constants/hotelBranch'
 import { cn } from '@/lib/utils/cn'
 
 function XIcon({ className }: { className?: string }) {
@@ -45,13 +45,12 @@ function SocialRow({ className }: { className?: string }) {
 }
 
 export default function PublicFooter({
-  hotels: _unusedHotels = [],
+  hotels = [],
   branch,
 }: {
   hotels?: HotelLike[]
   branch?: Branch
 }) {
-  void _unusedHotels
   const current = branch ?? branches.find((b) => b.slug === DEFAULT_BRANCH_SLUG) ?? branches[0]
   const [dialog, setDialog] = useState(false)
   const [email, setEmail] = useState('')
@@ -92,21 +91,40 @@ export default function PublicFooter({
           <p className="mt-3 font-display text-[13px] uppercase tracking-[0.16em] text-heading">{current.name}</p>
           <p className="text-[10px] uppercase tracking-[0.18em]">Hotel</p>
           <p className="mt-3 max-w-xs text-[13px] leading-relaxed">{current.contact.address}</p>
-          <p className="mt-2 text-[13px]">T: {current.contact.phone}</p>
+          <a
+            href={`tel:${current.contact.phone.replace(/[^\d+]/g, '')}`}
+            aria-label={`Call Grand Azure ${current.city}`}
+            className="mt-2 inline-flex items-center gap-2 text-[13px] hover:text-primary"
+          >
+            <Phone className="h-3.5 w-3.5 shrink-0" />
+            <span>T: {current.contact.phone}</span>
+          </a>
           {current.contact.fax ? <p className="text-[13px]">F: {current.contact.fax}</p> : null}
-          <p className="text-[13px]">E: {current.contact.email}</p>
+          <a
+            href={`mailto:${current.contact.email}`}
+            aria-label={`Email Grand Azure ${current.city}`}
+            className="mt-1 inline-flex items-center gap-2 text-[13px] hover:text-primary"
+          >
+            <Mail className="h-3.5 w-3.5 shrink-0" />
+            <span className="break-all">E: {current.contact.email}</span>
+          </a>
           <SocialRow className="mt-4" />
         </div>
 
         <div className="border-t border-border px-6 py-8 md:border-t-0 md:border-r">
           <p className="font-display text-[22px] text-heading">{BRAND_NAME}</p>
-          <div className="mt-5 max-w-sm text-[13px] leading-relaxed">
-            <p className="font-medium text-heading">{current.name}</p>
-            <p className="mt-2">{current.contact.address}</p>
-            <p className="mt-2">T: {current.contact.phone}</p>
-            <p>E: {current.contact.email}</p>
-            <SocialRow className="mt-4" />
-          </div>
+          <p className="mt-4 text-[12px] font-medium uppercase tracking-[0.12em] text-body">Explore our destinations</p>
+          <nav aria-label="Hotel destinations" className="mt-2">
+            <ul className="space-y-2 text-[14px]">
+              {branches.map((destination) => (
+                <li key={destination.slug}>
+                  <Link href={branchHref(destination.slug, hotels)} className="hover:text-primary">
+                    Grand Azure {destination.city}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
 
         <div className="border-t border-border px-6 py-8 md:border-t-0">

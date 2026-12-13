@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useMemo, type MouseEvent } from 'react'
+import { useCallback, useEffect, useState, useMemo, type MouseEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createBrowserClient } from '@supabase/ssr'
 import {
@@ -11,9 +11,11 @@ import {
 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils/formatters'
 import { cn } from '@/lib/utils/cn'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
 import StaffDetailModal from '@/components/staff/StaffDetailModal'
 import AddStaffModal from '@/components/staff/AddStaffModal'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
+import StatCard from '@/components/shared/StatCard'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface StaffMember {
@@ -100,10 +102,11 @@ const HOTEL_DOT: Record<number, string> = {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function StaffPage() {
-  const supabase = createBrowserClient(
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
+  const supabase = useMemo(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  ), [])
 
   const [staff, setStaff]               = useState<StaffMember[]>([])
   const [hotels, setHotels]             = useState<Hotel[]>([])
@@ -124,11 +127,11 @@ export default function StaffPage() {
   const [viewMode, setViewMode]         = useState<'table' | 'grid'>('table')
 
   // ─── Fetch ───────────────────────────────────────────────────────────────────
-  const fetchAll = async () => {
+  const fetchAll = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true)
     try {
-      const [staffRes, hotelRes, deptRes] = await Promise.all([
-        supabase.from('staff').select(`
+      let staffQuery = supabase.from('staff').select(`
           staff_id, hotel_id, department_id, role_id, manager_id,
           employee_code, first_name, last_name, email, phone,
           hire_date, employment_type, salary, shift, is_active,
@@ -136,9 +139,16 @@ export default function StaffPage() {
           departments:department_id ( dept_name ),
           staff_roles:role_id ( role_name, role_category ),
           manager:manager_id ( first_name, last_name )
-        `).eq('is_deleted', false),
+        `).eq('is_deleted', false)
+      let deptQuery = supabase.from('departments').select('department_id, dept_name, hotel_id').eq('is_deleted', false)
+      if (selectedHotelId !== null) {
+        staffQuery = staffQuery.eq('hotel_id', selectedHotelId)
+        deptQuery = deptQuery.eq('hotel_id', selectedHotelId)
+      }
+      const [staffRes, hotelRes, deptRes] = await Promise.all([
+        staffQuery,
         supabase.from('hotels').select('hotel_id, hotel_name, city').eq('is_deleted', false),
-        supabase.from('departments').select('department_id, dept_name, hotel_id').eq('is_deleted', false),
+        deptQuery,
       ])
 
       if (staffRes.data) {
@@ -160,9 +170,9 @@ export default function StaffPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [branchLoading, selectedBranchId, selectedHotelId])
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { void fetchAll() }, [fetchAll])
 
   // ─── Called after edit/delete in modal — refreshes list, keeps panel closed ──
   const handleRefreshAfterEdit = async () => {
@@ -243,24 +253,10 @@ export default function StaffPage() {
       <div className="w-full min-w-0 px-4 py-6 md:px-6 xl:px-8">
 
         {/* ── Header ── */}
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-          className="mb-6 flex flex-wrap items-start justify-between gap-3"
-        >
-          <div className="flex min-w-0 items-start gap-3">
-            <PagePurposeAvatar variant="staff" size={42} className="mt-0.5 shrink-0" />
-            <div className="min-w-0">
-              <h1 className="font-display text-xl font-bold text-slate-800 sm:text-2xl xl:text-3xl truncate">
-                Staff Management
-              </h1>
-              <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                {stats.total} team members across {hotels.length} properties
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+        <PageHeader
+          title="Staff"
+          description={`${stats.total} team members across ${hotels.length} properties`}
+          actions={
             <motion.button
               whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
               onClick={() => setShowAdd(true)}
@@ -269,33 +265,28 @@ export default function StaffPage() {
               <Plus className="w-3.5 h-3.5 flex-shrink-0" />
               <span>Add Staff</span>
             </motion.button>
-          </div>
-        </motion.div>
+          }
+        />
 
         {/* ── Stats Cards ── */}
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            { label: 'Total Staff',     value: loading ? '—' : stats.total,                      sub: `${stats.active} active`,           icon: <Users className="w-4 h-4 sm:w-5 sm:h-5" />,     iconClass: 'bg-blue-50 text-[#0e8ee6]'     },
-            { label: 'Active Members',  value: loading ? '—' : stats.active,                     sub: `${stats.total - stats.active} inactive`, icon: <UserCheck className="w-4 h-4 sm:w-5 sm:h-5" />, iconClass: 'bg-emerald-50 text-emerald-600' },
-            { label: 'Management',      value: loading ? '—' : stats.managers,                   sub: 'Managerial roles',                  icon: <Shield className="w-4 h-4 sm:w-5 sm:h-5" />,    iconClass: 'bg-violet-50 text-violet-600'   },
-            { label: 'Payroll',         value: loading ? '—' : formatCurrency(stats.totalSalary), sub: 'Monthly total',                    icon: <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />, iconClass: 'bg-amber-50 text-amber-600'     },
+            { title: 'Total Staff', value: loading ? '—' : String(stats.total), subtitle: `${stats.active} active`, icon: Users, accent: 'azure' as const, iconColor: 'text-sky-700', iconBg: 'bg-sky-50' },
+            { title: 'Active Members', value: loading ? '—' : String(stats.active), subtitle: `${stats.total - stats.active} inactive`, icon: UserCheck, accent: 'emerald' as const, iconColor: 'text-emerald-700', iconBg: 'bg-emerald-50' },
+            { title: 'Management', value: loading ? '—' : String(stats.managers), subtitle: 'Managerial roles', icon: Shield, accent: 'violet' as const, iconColor: 'text-violet-700', iconBg: 'bg-violet-50' },
+            { title: 'Payroll', value: loading ? '—' : formatCurrency(stats.totalSalary), subtitle: 'Monthly total', icon: DollarSign, accent: 'gold' as const, iconColor: 'text-amber-800', iconBg: 'bg-amber-50' },
           ].map((card, i) => (
-            <motion.div
-              key={card.label}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.06, duration: 0.35 }}
-              className="rounded-2xl bg-white p-3 shadow-premium border border-slate-100 sm:p-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-medium text-slate-500 truncate sm:text-xs">{card.label}</p>
-                  <p className="mt-1 text-lg font-bold text-slate-800 truncate sm:text-xl xl:text-2xl">{card.value}</p>
-                  <p className="mt-0.5 text-[10px] text-slate-400 truncate sm:text-xs">{card.sub}</p>
-                </div>
-                <div className={cn('flex-shrink-0 rounded-xl p-1.5 sm:p-2', card.iconClass)}>{card.icon}</div>
-              </div>
-            </motion.div>
+            <StatCard
+              key={card.title}
+              title={card.title}
+              value={card.value}
+              subtitle={card.subtitle}
+              icon={card.icon}
+              iconColor={card.iconColor}
+              iconBg={card.iconBg}
+              accent={card.accent}
+              delay={i * 0.04}
+            />
           ))}
         </div>
 

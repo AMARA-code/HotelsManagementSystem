@@ -7,14 +7,18 @@ import {
   Sparkles, Search, RefreshCw, Building2,
   Clock, CheckCircle2, User, Calendar,
   Layers, Play, Check, X, ClipboardList,
-  Timer, AlertTriangle, Plus, TrendingUp, Zap
+  Timer, AlertTriangle, Plus, TrendingUp, Zap,
+  Brush, BedDouble, ClipboardCheck, Moon, Star,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils/cn'
 import { formatDateTime } from '@/lib/utils/formatters'
 import { format } from 'date-fns'
 import { AddScheduleModal } from '@/components/housekeeping/AddScheduleModal'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
+import StatCard from '@/components/shared/StatCard'
+import StatusBadge from '@/components/shared/StatusBadge'
 
 const PRIORITY_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
   low:       { label: 'Low',       color: 'text-slate-600', bg: 'bg-slate-100', border: 'border-slate-200' },
@@ -23,12 +27,12 @@ const PRIORITY_CONFIG: Record<string, { label: string; color: string; bg: string
   emergency: { label: 'Emergency', color: 'text-rose-700',  bg: 'bg-rose-50',   border: 'border-rose-200'  },
 }
 
-const TASK_CONFIG: Record<string, { label: string; icon: string }> = {
-  daily_clean:    { label: 'Daily Clean',    icon: '🧹' },
-  checkout_clean: { label: 'Checkout Clean', icon: '🛏️' },
-  deep_clean:     { label: 'Deep Clean',     icon: '✨' },
-  inspection:     { label: 'Inspection',     icon: '🔍' },
-  turndown:       { label: 'Turndown',       icon: '🌙' },
+const TASK_CONFIG: Record<string, { label: string; icon: typeof Brush }> = {
+  daily_clean:    { label: 'Daily Clean',    icon: Brush },
+  checkout_clean: { label: 'Checkout Clean', icon: BedDouble },
+  deep_clean:     { label: 'Deep Clean',     icon: Sparkles },
+  inspection:     { label: 'Inspection',     icon: ClipboardCheck },
+  turndown:       { label: 'Turndown',       icon: Moon },
 }
 
 const SHIFT_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -49,6 +53,7 @@ const SCHED_STATUS_CONFIG: Record<string, {
 }
 
 export default function HousekeepingPage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -69,10 +74,21 @@ export default function HousekeepingPage() {
   })
 
   const fetchData = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true)
     try {
-      const [schedRes, logsRes, hotelRes] = await Promise.all([
-        supabase
+      let roomIds: number[] | null = null
+      if (selectedHotelId !== null) {
+        const { data: branchRooms, error: roomError } = await supabase
+          .from('rooms')
+          .select('room_id')
+          .eq('hotel_id', selectedHotelId)
+          .eq('is_deleted', false)
+        if (roomError) throw roomError
+        roomIds = (branchRooms ?? []).map((room) => room.room_id)
+      }
+
+      let scheduleQuery = supabase
           .from('housekeeping_schedules')
           .select(`
             schedule_id,
@@ -97,9 +113,10 @@ export default function HousekeepingPage() {
             )
           `)
           .order('scheduled_date', { ascending: false })
-          .order('priority', { ascending: false }),
+          .order('priority', { ascending: false })
+      if (selectedHotelId !== null) scheduleQuery = scheduleQuery.eq('hotel_id', selectedHotelId)
 
-        supabase
+      let logsQuery = supabase
           .from('housekeeping_logs')
           .select(`
             log_id,
@@ -123,8 +140,14 @@ export default function HousekeepingPage() {
             )
           `)
           .order('created_at', { ascending: false })
-          .limit(50),
-
+          .limit(50)
+      if (roomIds !== null) logsQuery = logsQuery.in('room_id', roomIds)
+      const logsPromise = roomIds?.length === 0
+        ? Promise.resolve({ data: [], error: null })
+        : logsQuery
+      const [schedRes, logsRes, hotelRes] = await Promise.all([
+        scheduleQuery,
+        logsPromise,
         supabase
           .from('hotels')
           .select('hotel_id, hotel_name, city')
@@ -152,7 +175,7 @@ export default function HousekeepingPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [branchLoading, selectedBranchId, selectedHotelId])
 
   useEffect(() => { fetchData() }, [fetchData])
 
@@ -200,28 +223,15 @@ export default function HousekeepingPage() {
     : 0
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/20">
+    <div className="min-h-screen">
       <div className="px-6 pt-6 pb-8">
 
         {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6"
-        >
-          {/* Title row */}
-          <div className="flex items-center gap-3">
-            <PagePurposeAvatar variant="housekeeping" size={44} className="shadow-lg shadow-emerald-200/60" />
-            <div>
-              <h1 className="text-2xl font-bold font-display text-slate-900">Housekeeping</h1>
-              <p className="text-sm text-slate-500">
-                {format(new Date(), 'EEEE, dd MMMM yyyy')} · {stats.total} total tasks
-              </p>
-            </div>
-          </div>
-
-          {/* Actions row — full width on mobile */}
-          <div className="flex items-center gap-2 sm:flex-shrink-0">
+        <PageHeader
+          title="Housekeeping"
+          description={`${format(new Date(), 'EEEE, dd MMMM yyyy')} · ${stats.total} total tasks`}
+          actions={
+            <div className="flex items-center gap-2">
             <button
               onClick={fetchData}
               className="p-2.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:bg-slate-50 transition-colors"
@@ -237,53 +247,30 @@ export default function HousekeepingPage() {
               <Plus className="w-4 h-4" />
               Add Schedule
             </motion.button>
-          </div>
-        </motion.div>
+            </div>
+          }
+        />
 
         {/* Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
           {[
-            { label: 'Total Tasks',  value: stats.total,      color: 'slate',   icon: ClipboardList, sub: 'All schedules'          },
-            { label: 'Scheduled',    value: stats.scheduled,  color: 'amber',   icon: Clock,         sub: 'Pending start'          },
-            { label: 'In Progress',  value: stats.inProgress, color: 'azure',   icon: Timer,         sub: 'Currently active'       },
-            { label: 'Completed',    value: stats.completed,  color: 'emerald', icon: CheckCircle2,  sub: `${completionRate}% done` },
-            { label: 'Emergency',    value: stats.emergency,  color: 'rose',    icon: Zap,           sub: 'Need attention'         },
+            { title: 'Total Tasks', value: stats.total, accent: 'azure' as const, icon: ClipboardList, subtitle: 'All schedules', iconColor: 'text-sky-700', iconBg: 'bg-sky-50' },
+            { title: 'Scheduled', value: stats.scheduled, accent: 'gold' as const, icon: Clock, subtitle: 'Pending start', iconColor: 'text-amber-800', iconBg: 'bg-amber-50' },
+            { title: 'In Progress', value: stats.inProgress, accent: 'violet' as const, icon: Timer, subtitle: 'Currently active', iconColor: 'text-violet-700', iconBg: 'bg-violet-50' },
+            { title: 'Completed', value: stats.completed, accent: 'emerald' as const, icon: CheckCircle2, subtitle: `${completionRate}% done`, iconColor: 'text-emerald-700', iconBg: 'bg-emerald-50' },
+            { title: 'Emergency', value: stats.emergency, accent: 'rose' as const, icon: Zap, subtitle: 'Need attention', iconColor: 'text-rose-700', iconBg: 'bg-rose-50' },
           ].map((s, i) => (
-            <motion.div
-              key={s.label}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.06 }}
-              className="bg-white rounded-2xl p-4 shadow-card border border-slate-100"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div className={cn(
-                  'w-9 h-9 rounded-xl flex items-center justify-center',
-                  s.color === 'slate'   && 'bg-slate-100',
-                  s.color === 'amber'   && 'bg-amber-100',
-                  s.color === 'azure'   && 'bg-azure-100',
-                  s.color === 'emerald' && 'bg-emerald-100',
-                  s.color === 'rose'    && 'bg-rose-100',
-                )}>
-                  <s.icon className={cn(
-                    'w-4 h-4',
-                    s.color === 'slate'   && 'text-slate-600',
-                    s.color === 'amber'   && 'text-amber-600',
-                    s.color === 'azure'   && 'text-azure-600',
-                    s.color === 'emerald' && 'text-emerald-600',
-                    s.color === 'rose'    && 'text-rose-600',
-                  )} />
-                </div>
-                {s.color === 'emerald' && stats.total > 0 && (
-                  <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                    {completionRate}%
-                  </span>
-                )}
-              </div>
-              <p className="text-2xl font-bold text-slate-900 mb-0.5">{s.value}</p>
-              <p className="text-xs font-medium text-slate-500">{s.label}</p>
-              <p className="text-xs text-slate-400">{s.sub}</p>
-            </motion.div>
+            <StatCard
+              key={s.title}
+              title={s.title}
+              value={String(s.value)}
+              subtitle={s.subtitle}
+              icon={s.icon}
+              iconColor={s.iconColor}
+              iconBg={s.iconBg}
+              accent={s.accent}
+              delay={i * 0.04}
+            />
           ))}
         </div>
 
@@ -341,7 +328,7 @@ export default function HousekeepingPage() {
                     : 'text-slate-500 hover:text-slate-700'
                 )}
               >
-                {tab === 'schedules' ? '📋 Schedules' : '📜 Activity Logs'}
+                {tab === 'schedules' ? 'Schedules' : 'Activity Logs'}
               </button>
             ))}
           </div>
@@ -454,7 +441,8 @@ export default function HousekeepingPage() {
                             const staff     = s.staff as any
                             const sscfg     = SCHED_STATUS_CONFIG[s.status] ?? SCHED_STATUS_CONFIG.scheduled
                             const pcfg      = PRIORITY_CONFIG[s.priority]   ?? PRIORITY_CONFIG.normal
-                            const taskCfg   = TASK_CONFIG[s.task_type]      ?? { label: s.task_type, icon: '🧹' }
+                            const taskCfg   = TASK_CONFIG[s.task_type] ?? { label: s.task_type, icon: ClipboardList }
+                            const TaskIcon  = taskCfg.icon
                             const shiftCfg  = SHIFT_CONFIG[s.shift]         ?? SHIFT_CONFIG.morning
                             const isEmerg   = s.priority === 'emergency'
                             const staffName = staff
@@ -477,12 +465,10 @@ export default function HousekeepingPage() {
                                 <div className="p-4 flex items-center gap-4">
                                   {/* Task icon */}
                                   <div className={cn(
-                                    'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl',
-                                    isEmerg                    ? 'bg-rose-100'    :
-                                    s.status === 'completed'   ? 'bg-emerald-100' :
-                                    s.status === 'in_progress' ? 'bg-azure-100'   : 'bg-slate-100'
+                                    'w-11 h-11 rounded-xl flex items-center justify-center shrink-0',
+                                    isEmerg ? 'bg-rose-50 text-rose-700' : 'bg-warm-100 text-azure-700'
                                   )}>
-                                    {taskCfg.icon}
+                                    <TaskIcon className="h-5 w-5" />
                                   </div>
 
                                   {/* Info */}
@@ -535,20 +521,12 @@ export default function HousekeepingPage() {
 
                                   {/* Status + Actions */}
                                   <div className="flex items-center gap-2 shrink-0">
-                                    <span className={cn(
-                                      'px-3 py-1.5 rounded-full text-xs font-semibold border hidden sm:flex items-center gap-1.5',
-                                      sscfg.bg, sscfg.color, sscfg.border
-                                    )}>
-                                      <span className={cn(
-                                        'w-1.5 h-1.5 rounded-full',
-                                        s.status === 'scheduled'   && 'bg-slate-400',
-                                        s.status === 'in_progress' && 'bg-azure-500 animate-pulse',
-                                        s.status === 'completed'   && 'bg-emerald-500',
-                                        s.status === 'skipped'     && 'bg-slate-300',
-                                        s.status === 'reassigned'  && 'bg-violet-500',
-                                      )} />
-                                      {sscfg.label}
-                                    </span>
+                                    <StatusBadge
+                                      status={s.status}
+                                      entity="housekeeping"
+                                      label={sscfg.label}
+                                      className="hidden sm:inline-flex"
+                                    />
 
                                     {s.status === 'scheduled' && (
                                       <motion.button
@@ -657,7 +635,7 @@ export default function HousekeepingPage() {
                           <span className="text-sm text-slate-600">{(room?.hotels as any)?.hotel_name ?? '—'}</span>
                           {log.damage_reported && (
                             <span className="px-2 py-0.5 bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold rounded-full">
-                              ⚠ Damage Reported
+                              <AlertTriangle className="h-3 w-3" /> Damage Reported
                             </span>
                           )}
                         </div>
@@ -694,7 +672,10 @@ export default function HousekeepingPage() {
                           score >= 3 ? 'bg-amber-50 border-amber-200'    :
                                        'bg-rose-50 border-rose-200'
                         )}>
-                          <span className="text-lg">{score >= 4 ? '⭐' : score >= 3 ? '🌟' : '⚡'}</span>
+                          <Star className={cn(
+                            'h-4 w-4',
+                            score >= 4 ? 'text-emerald-700' : score >= 3 ? 'text-amber-700' : 'text-rose-700'
+                          )} />
                           <span className={cn(
                             'text-sm font-bold',
                             score >= 4 ? 'text-emerald-700' :

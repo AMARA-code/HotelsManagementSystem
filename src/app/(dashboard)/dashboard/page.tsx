@@ -2,173 +2,174 @@
 
 import { motion } from 'framer-motion'
 import {
-  TrendingUp, BedDouble, CalendarCheck,
-  LogOut, Wrench, Sparkles, DollarSign, Users
+  BedDouble,
+  CalendarCheck,
+  DollarSign,
+  LogOut,
+  Sparkles,
+  TrendingUp,
+  Users,
+  Wrench,
 } from 'lucide-react'
 import StatCard from '@/components/shared/StatCard'
+import ErrorState from '@/components/shared/ErrorState'
 import RevenueChart from '@/components/dashboard/RevenueChart'
 import OccupancyChart from '@/components/dashboard/OccupancyChart'
 import TodayArrivals from '@/components/dashboard/TodayArrivals'
 import RecentBookings from '@/components/dashboard/RecentBookings'
+import DashboardActivityPanels from '@/components/dashboard/DashboardActivityPanels'
 import QuickActions from '@/components/dashboard/QuickActions'
+import PublicContentFiles from '@/components/dashboard/PublicContentFiles'
 import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
-import { useDashboardStats } from '@/lib/hooks/useDashboard'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import { useDashboardStats, useDashboardWidgets } from '@/lib/hooks/useDashboard'
 import { formatCurrency } from '@/lib/utils/formatters'
 
 export default function DashboardPage() {
-  const { stats, loading } = useDashboardStats()
+  const { selectedBranchName } = useAdminBranch()
+  const { stats, loading: statsLoading, error: statsError } = useDashboardStats()
+  const { data: widgets, loading: widgetsLoading, error: widgetsError } = useDashboardWidgets()
 
-  const statCards = [
+  const cards = [
     {
-      title: 'Total Revenue',
-      value: loading ? '...' : formatCurrency(stats?.totalRevenue ?? 0),
-      subtitle: 'All checked-out bookings',
+      title: 'Revenue collected',
+      value: statsLoading ? '...' : formatCurrency(stats?.totalRevenue ?? 0),
+      subtitle: 'Paid invoices',
       icon: DollarSign,
-      iconColor: 'text-azure-600',
-      iconBg: 'bg-azure-50',
+      iconColor: 'text-emerald-700',
+      iconBg: 'bg-emerald-50',
       trend: stats?.revenueGrowth,
       trendLabel: 'vs last month',
-      accent: 'azure' as const,
-      delay: 0.1,
+      accent: 'emerald' as const,
     },
     {
-      title: 'Total Bookings',
-      value: loading ? '...' : String(stats?.totalBookings ?? 0),
-      subtitle: 'Across all properties',
+      title: 'Total bookings',
+      value: statsLoading ? '...' : String(stats?.totalBookings ?? 0),
+      subtitle: 'All statuses',
       icon: CalendarCheck,
-      iconColor: 'text-emerald-600',
-      iconBg: 'bg-emerald-50',
+      iconColor: 'text-sky-700',
+      iconBg: 'bg-sky-50',
       trend: stats?.bookingGrowth,
       trendLabel: 'vs last month',
-      accent: 'emerald' as const,
-      delay: 0.15,
+      accent: 'azure' as const,
     },
     {
-      title: 'Occupancy Rate',
-      value: loading ? '...' : `${stats?.occupancyRate ?? 0}%`,
-      subtitle: `${stats?.occupiedRooms ?? 0} of 180 rooms occupied`,
+      title: 'Occupancy',
+      value: statsLoading ? '...' : `${stats?.occupancyRate ?? 0}%`,
+      subtitle: `${stats?.occupiedRooms ?? 0} / ${stats?.totalRooms ?? 0} rooms`,
       icon: BedDouble,
-      iconColor: 'text-violet-600',
+      iconColor: 'text-violet-700',
       iconBg: 'bg-violet-50',
       accent: 'violet' as const,
-      delay: 0.2,
     },
     {
-      title: 'Available Rooms',
-      value: loading ? '...' : String(stats?.availableRooms ?? 0),
+      title: 'Available rooms',
+      value: statsLoading ? '...' : String(stats?.availableRooms ?? 0),
       subtitle: 'Ready for check-in',
       icon: TrendingUp,
-      iconColor: 'text-gold-600',
-      iconBg: 'bg-gold-50',
-      accent: 'gold' as const,
-      delay: 0.25,
+      iconColor: 'text-emerald-700',
+      iconBg: 'bg-emerald-50',
+      accent: 'emerald' as const,
     },
     {
-      title: 'Confirmed Bookings',
-      value: loading ? '...' : String(stats?.checkinToday ?? 0),
-      subtitle: 'Confirmed upcoming',
+      title: 'Confirmed bookings',
+      value: statsLoading ? '...' : String(stats?.confirmedBookings ?? 0),
+      subtitle: 'Awaiting check-in',
       icon: Users,
-      iconColor: 'text-azure-600',
-      iconBg: 'bg-azure-50',
+      iconColor: 'text-sky-700',
+      iconBg: 'bg-sky-50',
       accent: 'azure' as const,
-      delay: 0.3,
     },
     {
-      title: 'Checked In',
-      value: loading ? '...' : String(stats?.checkoutToday ?? 0),
-      subtitle: 'Currently checked in',
+      title: 'Checked in',
+      value: statsLoading ? '...' : String(stats?.checkedInBookings ?? 0),
+      subtitle: 'Current stays',
       icon: LogOut,
-      iconColor: 'text-slate-600',
-      iconBg: 'bg-slate-100',
-      accent: 'azure' as const,
-      delay: 0.35,
+      iconColor: 'text-indigo-700',
+      iconBg: 'bg-indigo-50',
+      accent: 'violet' as const,
     },
     {
       title: 'Housekeeping',
-      value: loading ? '...' : String(stats?.pendingHousekeeping ?? 0),
-      subtitle: 'Pending tasks',
+      value: statsLoading ? '...' : String(stats?.pendingHousekeeping ?? 0),
+      subtitle: 'Tasks in progress',
       icon: Sparkles,
-      iconColor: 'text-gold-600',
-      iconBg: 'bg-gold-50',
+      iconColor: 'text-amber-700',
+      iconBg: 'bg-amber-50',
       accent: 'gold' as const,
-      delay: 0.4,
     },
     {
       title: 'Maintenance',
-      value: loading ? '...' : String(stats?.openMaintenance ?? 0),
+      value: statsLoading ? '...' : String(stats?.openMaintenance ?? 0),
       subtitle: 'Open requests',
       icon: Wrench,
-      iconColor: 'text-rose-600',
+      iconColor: 'text-rose-700',
       iconBg: 'bg-rose-50',
       accent: 'rose' as const,
-      delay: 0.45,
     },
   ]
 
   return (
-    <div className="space-y-6 pb-8">
-
-      {/* Page Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
+    <div className="space-y-4 pb-6">
+      <motion.header
+        initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="flex items-center justify-between gap-4"
+        className="flex items-center justify-between gap-3"
       >
-        <div className="flex items-start gap-3 min-w-0">
-          <PagePurposeAvatar variant="dashboard" size={44} className="mt-0.5 shrink-0" />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <PagePurposeAvatar variant="dashboard" size={36} className="shrink-0" />
           <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900">
-            Good {getGreeting()},{' '}
-            <span className="text-gradient-azure">Grand Azure</span>
-          </h1>
-          <p className="text-slate-500 mt-0.5">
-            {new Date().toLocaleDateString('en-PK', {
-              weekday: 'long',
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </p>
+            <h1 className="truncate text-lg font-semibold text-warm-900">
+              Good {getGreeting()}, <span className="text-azure-700">Grand Azure</span>
+            </h1>
+            <p className="truncate text-xs text-warm-600">
+              {selectedBranchName} · {new Date().toLocaleDateString('en-PK', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </p>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 border border-slate-200">
-          <div className="w-2 h-2 rounded-full bg-azure-500" />
-          <span className="text-sm font-medium text-slate-700">Operational overview</span>
+        <div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 sm:flex">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <span className="text-xs font-medium text-emerald-800">Live operations</span>
         </div>
-      </motion.div>
+      </motion.header>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {statCards.map((card) => (
-          <StatCard key={card.title} {...card} />
+      {statsError && <ErrorState message={statsError} />}
+
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-8">
+        {cards.map((card, index) => (
+          <StatCard key={card.title} {...card} delay={index * 0.035} />
         ))}
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <RevenueChart />
-        </div>
-        <div>
-          <QuickActions />
-        </div>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
+        <RevenueChart />
+        <OccupancyChart />
       </div>
 
-      {/* Occupancy Chart */}
-      <OccupancyChart />
-
-      {/* Bottom Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-3">
-          <TodayArrivals />
-        </div>
-        <div className="lg:col-span-2">
-          <RecentBookings />
-        </div>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)]">
+        <TodayArrivals
+          data={widgets?.todayArrivals ?? []}
+          loading={widgetsLoading}
+          error={widgetsError}
+        />
+        <RecentBookings
+          data={widgets?.recentCheckouts ?? []}
+          loading={widgetsLoading}
+          error={widgetsError}
+        />
       </div>
 
+      <DashboardActivityPanels data={widgets} loading={widgetsLoading} error={widgetsError} />
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,1.2fr)]">
+        <QuickActions />
+        <PublicContentFiles />
+      </div>
     </div>
   )
 }

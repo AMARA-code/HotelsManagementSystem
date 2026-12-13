@@ -24,8 +24,12 @@ import {
 import { createBrowserClient } from "@supabase/ssr";
 import { formatCurrency } from "@/lib/utils/formatters";
 import { cn } from "@/lib/utils/cn";
-import { PagePurposeAvatar } from "@/components/layout/PagePurposeAvatar";
 import { toast } from "sonner";
+import { useAdminBranch } from "@/lib/hooks/useAdminBranch";
+import PageHeader from "@/components/shared/PageHeader";
+import StatCard from "@/components/shared/StatCard";
+import FilterBar from "@/components/shared/FilterBar";
+import EmptyState from "@/components/shared/EmptyState";
 import {
   AddItemModal,
   EditItemModal,
@@ -89,28 +93,6 @@ const categoryIcons: Record<string, string> = {
   "Cleaning Supplies": "🧹",
   "Minibar Items": "🍷",
 };
-
-function StatCard({ title, value, subtitle, icon: Icon, gradient, delay = 0 }: {
-  title: string; value: string; subtitle?: string; icon: React.ElementType; gradient: string; delay?: number;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.4 }}
-      className="bg-white rounded-2xl shadow-premium p-4 sm:p-5 flex items-center gap-3 sm:gap-4 border border-slate-100"
-    >
-      <div className={cn("w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center flex-shrink-0", gradient)}>
-        <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">{title}</p>
-        <p className="text-lg sm:text-xl font-bold text-slate-800 truncate">{value}</p>
-        {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
-      </div>
-    </motion.div>
-  );
-}
 
 function StockBar({ item }: { item: InventoryItem }) {
   const { pct, color } = getStockStatus(item);
@@ -180,6 +162,7 @@ function ItemCard({ item, onView, onEdit, onRestock, onDelete }: {
 }
 
 export default function InventoryPage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [hotelStats, setHotelStats] = useState<HotelStat[]>([]);
@@ -202,10 +185,13 @@ export default function InventoryPage() {
   );
 
   const fetchData = async () => {
+    if (branchLoading || selectedBranchId === null) return;
     setLoading(true);
     try {
+      let itemsQuery = supabase.from("inventory_items").select(`*, inventory_categories(category_name), hotels(hotel_name, city)`).eq("is_deleted", false).order("item_name");
+      if (selectedHotelId !== null) itemsQuery = itemsQuery.eq("hotel_id", selectedHotelId);
       const [itemsRes, catsRes] = await Promise.all([
-        supabase.from("inventory_items").select(`*, inventory_categories(category_name), hotels(hotel_name, city)`).eq("is_deleted", false).order("item_name"),
+        itemsQuery,
         supabase.from("inventory_categories").select("*").order("category_name"),
       ]);
       if (itemsRes.data) {
@@ -238,7 +224,7 @@ export default function InventoryPage() {
     }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [branchLoading, selectedBranchId, selectedHotelId]);
 
   const filtered = useMemo(() => {
     let result = [...items];
@@ -362,13 +348,10 @@ export default function InventoryPage() {
 
         {/* Header */}
         <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <PagePurposeAvatar variant="inventory" size={44} className="shrink-0 mt-0.5" />
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold font-display text-slate-800">Inventory Management</h1>
-              <p className="text-slate-500 text-sm mt-1">Track stock levels, suppliers and reorder alerts across all properties</p>
-            </div>
-          </div>
+          <PageHeader
+            title="Inventory"
+            description="Track stock levels, suppliers, and reorder alerts across properties"
+          />
           <div className="flex items-center gap-2 flex-wrap">
             <button onClick={fetchData} className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600 transition-all text-sm shadow-sm">
               <RefreshCw className="w-4 h-4" /> Refresh
@@ -437,10 +420,10 @@ export default function InventoryPage() {
 
         {/* Summary Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <StatCard title="Total Items" value={items.length.toString()} subtitle={`${uniqueSuppliers} suppliers`} icon={Archive} gradient="gradient-azure" delay={0} />
-          <StatCard title="Total Value" value={formatCurrency(totalValue)} subtitle="Current stock value" icon={TrendingUp} gradient="gradient-gold" delay={0.05} />
-          <StatCard title="Low Stock" value={lowStockCount.toString()} subtitle={lowStockCount === 0 ? "All good!" : "Need reorder"} icon={AlertTriangle} gradient="bg-gradient-to-br from-rose-500 to-rose-600" delay={0.1} />
-          <StatCard title="Categories" value={categories.length.toString()} subtitle={`${items.length} total items`} icon={LayoutGrid} gradient="bg-gradient-to-br from-violet-500 to-violet-600" delay={0.15} />
+          <StatCard title="Total Items" value={items.length.toString()} subtitle={`${uniqueSuppliers} suppliers`} icon={Archive} iconColor="text-sky-700" iconBg="bg-sky-50" accent="azure" delay={0} />
+          <StatCard title="Total Value" value={formatCurrency(totalValue)} subtitle="Current stock value" icon={TrendingUp} iconColor="text-amber-800" iconBg="bg-amber-50" accent="gold" delay={0.04} />
+          <StatCard title="Low Stock" value={lowStockCount.toString()} subtitle={lowStockCount === 0 ? "All good!" : "Need reorder"} icon={AlertTriangle} iconColor="text-rose-700" iconBg="bg-rose-50" accent="rose" delay={0.08} />
+          <StatCard title="Categories" value={categories.length.toString()} subtitle={`${items.length} total items`} icon={LayoutGrid} iconColor="text-violet-700" iconBg="bg-violet-50" accent="violet" delay={0.12} />
         </div>
 
         {/* Hotel Stats */}
@@ -495,7 +478,7 @@ export default function InventoryPage() {
         </motion.div>
 
         {/* Filters */}
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} className="bg-white rounded-2xl shadow-premium border border-slate-100 p-3 sm:p-4">
+        <FilterBar>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -550,7 +533,7 @@ export default function InventoryPage() {
               <button onClick={() => { setSearch(""); setSelectedCategory("all"); setSelectedHotel("all"); setStockFilter("all"); }} className="text-xs text-slate-400 hover:text-slate-600 underline ml-1">Clear all</button>
             </div>
           )}
-        </motion.div>
+        </FilterBar>
 
         {/* Results Count */}
         <div className="flex items-center justify-between">
@@ -566,11 +549,9 @@ export default function InventoryPage() {
         {viewMode === "grid" && (
           <AnimatePresence mode="popLayout">
             {filtered.length === 0 ? (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center py-20 text-center">
-                <Package className="w-12 h-12 text-slate-300 mb-3" />
-                <p className="text-slate-500 font-medium">No items found</p>
-                <p className="text-slate-400 text-sm mt-1">Try adjusting your filters</p>
-              </motion.div>
+              <div className="rounded-xl border border-warm-200 bg-white">
+                <EmptyState title="No items found" description="Try adjusting your filters." icon={Package} />
+              </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
                 {filtered.map(item => (
@@ -588,10 +569,7 @@ export default function InventoryPage() {
               <span>Item</span><span>Category</span><span>Hotel</span><span>Stock</span><span>Unit Cost</span><span>Status</span><span>Actions</span>
             </div>
             {filtered.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Package className="w-10 h-10 text-slate-300 mb-3" />
-                <p className="text-slate-500">No items found</p>
-              </div>
+              <EmptyState title="No items found" description="Try adjusting your filters." icon={Package} />
             ) : (
               <div className="divide-y divide-slate-50">
                 {filtered.map((item, idx) => {

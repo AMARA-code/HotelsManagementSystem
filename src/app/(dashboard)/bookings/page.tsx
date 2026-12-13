@@ -2,13 +2,16 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { CalendarCheck, Plus, Download, Building2, ChevronDown, FileText, Receipt } from 'lucide-react'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { CalendarCheck, Plus, Download, ChevronDown, FileText, Receipt } from 'lucide-react'
 import Link from 'next/link'
 import { useBookings, type BookingFilters } from '@/lib/hooks/useBookings'
 import BookingCard from '@/components/bookings/BookingCard'
 import BookingFiltersBar from '@/components/bookings/BookingFilters'
 import { cn } from '@/lib/utils/cn'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
+import EmptyState from '@/components/shared/EmptyState'
+import LoadingSkeleton from '@/components/shared/LoadingSkeleton'
 
 const statusTabs = [
   { label: 'All',         value: 'all',         color: 'gradient-azure'   },
@@ -19,14 +22,8 @@ const statusTabs = [
   { label: 'Cancelled',   value: 'cancelled',   color: 'bg-rose-500'      },
 ]
 
-const hotelTabs = [
-  { label: 'All Properties', value: 'all', icon: '🏨' },
-  { label: 'Karachi',        value: '1',   icon: '🌊' },
-  { label: 'Lahore',         value: '2',   icon: '🌿' },
-  { label: 'Islamabad',      value: '3',   icon: '🏔️' },
-]
-
 export default function BookingsPage() {
+  const { selectedBranchName } = useAdminBranch()
   const [filters, setFilters] = useState<BookingFilters>({
     search:       '',
     status:       'all',
@@ -86,25 +83,15 @@ export default function BookingsPage() {
   }
 
   return (
-    <div className="w-full min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-50/80 overflow-x-hidden">
-      <div className="w-full p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4">
+    <div className="w-full min-h-screen overflow-x-hidden">
+      <div className="w-full space-y-3 p-3 sm:space-y-4 sm:p-4 lg:p-6">
 
         {/* Page Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="flex items-center justify-between gap-2 w-full"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <PagePurposeAvatar variant="bookings" size={44} className="shrink-0" />
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-slate-900 leading-tight truncate">Bookings</h1>
-              <p className="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">Manage all reservations across properties</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <PageHeader
+          title="Bookings"
+          description="Manage reservations across properties"
+          actions={
+            <div className="flex items-center gap-1.5 sm:gap-2">
             {/* Export */}
             <div className="relative">
               <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => setExportOpen(prev => !prev)} className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-slate-200 bg-white text-slate-600 text-[11px] sm:text-xs font-medium hover:bg-slate-50 shadow-sm transition-all whitespace-nowrap">
@@ -141,7 +128,8 @@ export default function BookingsPage() {
               </motion.span>
             </Link>
           </div>
-        </motion.div>
+        }
+        />
 
         {/* Summary Cards — now 5 including Pending */}
         <motion.div
@@ -209,24 +197,6 @@ export default function BookingsPage() {
           )}
         </AnimatePresence>
 
-        {/* Hotel Toggle */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.14, duration: 0.35 }}
-          className="bg-white rounded-2xl border border-slate-100 shadow-sm p-1.5 w-full"
-        >
-          <div className="flex items-center gap-1" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', msOverflowStyle: 'none', scrollbarWidth: 'none' }}>
-            <Building2 className="w-4 h-4 text-slate-400 mx-1 shrink-0" />
-            {hotelTabs.map(tab => (
-              <button key={tab.value} onClick={() => setFilters(f => ({ ...f, hotel_id: tab.value }))} className={cn('flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-all shrink-0 whitespace-nowrap', filters.hotel_id === tab.value ? 'gradient-azure text-white shadow-azure' : 'text-slate-600 hover:bg-slate-50')}>
-                <span>{tab.icon}</span>
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-        </motion.div>
-
         {/* Status Tabs */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -255,9 +225,7 @@ export default function BookingsPage() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <p className="text-[11px] sm:text-sm text-slate-500">
             Showing <span className="font-semibold text-slate-800">{total}</span> bookings
-            {filters.hotel_id !== 'all' && (
-              <span className="text-azure-600 font-semibold"> · {hotelTabs.find(h => h.value === filters.hotel_id)?.label}</span>
-            )}
+            <span className="text-azure-600 font-semibold"> · {selectedBranchName}</span>
             {filters.status !== 'all' && (
               <span className="text-emerald-600 font-semibold capitalize"> · {filters.status.replace('_', ' ')}</span>
             )}
@@ -266,20 +234,20 @@ export default function BookingsPage() {
 
         {/* Bookings Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-            {[1,2,3,4,5,6].map(i => <div key={i} className="h-56 sm:h-64 bg-white rounded-2xl border border-slate-100 animate-pulse" />)}
-          </div>
+          <LoadingSkeleton rows={3} />
         ) : bookings.length === 0 ? (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-14 sm:py-20 bg-white rounded-2xl border border-slate-100 shadow-sm">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-4">
-              <CalendarCheck className="w-7 h-7 sm:w-8 sm:h-8 text-slate-300" />
-            </div>
-            <p className="text-slate-600 font-semibold text-base sm:text-lg">No bookings found</p>
-            <p className="text-slate-400 text-sm mt-1 mb-6 px-6">Try adjusting your filters or create a new booking</p>
-            <Link href="/bookings/new" className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl gradient-azure text-white font-semibold shadow-azure hover:opacity-90 transition-all text-sm sm:text-base">
-              <Plus className="w-4 h-4" /> New Booking
-            </Link>
-          </motion.div>
+          <div className="rounded-xl border border-warm-200 bg-white">
+            <EmptyState
+              title="No bookings found"
+              description="Try adjusting your filters or create a new booking."
+              icon={CalendarCheck}
+              action={
+                <Link href="/bookings/new" className="mt-2 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+                  <Plus className="h-4 w-4" /> New Booking
+                </Link>
+              }
+            />
+          </div>
         ) : (
           <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {bookings.map((booking, idx) => (

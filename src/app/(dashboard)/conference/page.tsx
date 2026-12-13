@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Building2, Users, Wifi, Monitor, Calendar, Clock,
@@ -12,7 +12,10 @@ import {
 import { format, differenceInHours } from "date-fns";
 import { cn } from "@/lib/utils/cn";
 import { createBrowserClient } from "@supabase/ssr";
-import { PagePurposeAvatar } from "@/components/layout/PagePurposeAvatar";
+import { useAdminBranch } from "@/lib/hooks/useAdminBranch";
+import PageHeader from "@/components/shared/PageHeader";
+import StatCard from "@/components/shared/StatCard";
+import { toast } from "sonner";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface ConferenceHall {
@@ -1001,6 +1004,7 @@ function BookingRow({ booking, index }: { booking: ConferenceBooking; index: num
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function ConferencePage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [halls, setHalls]         = useState<ConferenceHall[]>([]);
   const [bookings, setBookings]   = useState<ConferenceBooking[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -1015,41 +1019,57 @@ export default function ConferencePage() {
   const [showNewBooking, setShowNewBooking] = useState(false);
   const [showSuccess, setShowSuccess]       = useState(false);
 
-  const supabase = createBrowserClient(
+  const supabase = useMemo(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  ), []);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true);
-    const [hallsRes, bookingsRes] = await Promise.all([
-      supabase
+    try {
+      let hallsQuery = supabase
         .from("conference_halls")
         .select("*, hotels(hotel_name)")
-        .order("hotel_id"),
-      supabase
+        .order("hotel_id")
+      if (selectedHotelId !== null) hallsQuery = hallsQuery.eq("hotel_id", selectedHotelId)
+      const hallsRes = await hallsQuery
+      if (hallsRes.error) throw hallsRes.error
+      const hallIds = (hallsRes.data ?? []).map((hall) => hall.hall_id)
+      let bookingsQuery = supabase
         .from("conference_bookings")
         .select("*, conference_halls(hall_name, hotel_id, hotels(hotel_name))")
-        .order("start_datetime", { ascending: false }),
-    ]);
+        .order("start_datetime", { ascending: false })
+      let bookingRows = []
+      if (selectedHotelId === null || hallIds.length > 0) {
+        if (selectedHotelId !== null) bookingsQuery = bookingsQuery.in("hall_id", hallIds)
+        const bookingsRes = await bookingsQuery
+        if (bookingsRes.error) throw bookingsRes.error
+        bookingRows = bookingsRes.data ?? []
+      }
 
-    if (!hallsRes.error && hallsRes.data) {
-      setHalls(hallsRes.data.map((h: any) => ({
-        ...h, hotel_name: h.hotels?.hotel_name ?? "Unknown",
-      })));
-    }
-    if (!bookingsRes.error && bookingsRes.data) {
-      setBookings(bookingsRes.data.map((b: any) => ({
+      if (hallsRes.data) {
+        setHalls(hallsRes.data.map((h: any) => ({
+          ...h, hotel_name: h.hotels?.hotel_name ?? "Unknown",
+        })));
+      }
+      if (bookingRows) {
+        setBookings(bookingRows.map((b: any) => ({
         ...b,
         hall_name:  b.conference_halls?.hall_name ?? "Unknown Hall",
         hotel_id:   b.conference_halls?.hotel_id  ?? 0,
         hotel_name: b.conference_halls?.hotels?.hotel_name ?? "Unknown Hotel",
-      })));
+        })));
+      }
+    } catch (error) {
+      console.error("Conference data query failed:", error)
+      toast.error("Could not load conference data.")
+    } finally {
+      setLoading(false)
     }
-    setLoading(false);
-  };
+  }, [branchLoading, selectedBranchId, selectedHotelId, supabase])
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { void fetchData(); }, [fetchData]);
 
   const handleBookingSuccess = () => {
     setShowNewBooking(false);
@@ -1091,81 +1111,38 @@ export default function ConferencePage() {
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-5 sm:space-y-6">
 
         {/* PAGE HEADER */}
-        <motion.div
-          initial={{ opacity: 0, y: -16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col xs:flex-row xs:items-center xs:justify-between gap-3"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <PagePurposeAvatar variant="conference" size={44} className="shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-display font-bold text-gradient-azure leading-tight">
-                Conference &amp; Events
-              </h1>
-              <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-                Manage halls, bookings, and events across all properties
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowNewBooking(true)}
-            className="flex items-center gap-2 gradient-azure text-white px-4 py-2.5 rounded-xl font-medium text-sm shadow-azure hover:shadow-azure-lg transition-all self-start xs:self-auto shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Booking</span>
-          </button>
-        </motion.div>
+        <PageHeader
+          title="Conference & Events"
+          description="Manage halls, bookings, and events across properties"
+          actions={
+            <button
+              onClick={() => setShowNewBooking(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" /> New Booking
+            </button>
+          }
+        />
 
         {/* SUMMARY STATS */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
-            {
-              label: "Conference Halls", value: halls.length, sub: `${halls.filter(h=>h.is_active).length} active`,
-              subColor: "text-azure-500", icon: <Building2 className="w-4 h-4 text-white" />,
-              bg: "gradient-azure", delay: 0.05,
-            },
-            {
-              label: "Total Bookings", value: bookings.length, sub: `${confirmedCount} confirmed`,
-              subColor: "text-emerald-600", icon: <Calendar className="w-4 h-4 text-white" />,
-              bg: "bg-emerald-500", delay: 0.1,
-            },
-            {
-              label: "Total Revenue", value: formatPKR(totalRevenue), sub: `${formatPKR(totalDeposit)} deposited`,
-              subColor: "text-violet-600", icon: <TrendingUp className="w-4 h-4 text-white" />,
-              bg: "bg-violet-500", delay: 0.15,
-            },
-            {
-              label: "Max Capacity", value: totalCapacity.toLocaleString(), sub: "combined seats",
-              subColor: "text-amber-600", icon: <Users className="w-4 h-4 text-white" />,
-              bg: "bg-amber-400", delay: 0.2,
-            },
+            { title: "Conference Halls", value: String(halls.length), subtitle: `${halls.filter((hall) => hall.is_active).length} active`, icon: Building2, accent: "azure" as const, iconColor: "text-sky-700", iconBg: "bg-sky-50" },
+            { title: "Total Bookings", value: String(bookings.length), subtitle: `${confirmedCount} confirmed`, icon: Calendar, accent: "emerald" as const, iconColor: "text-emerald-700", iconBg: "bg-emerald-50" },
+            { title: "Total Revenue", value: formatPKR(totalRevenue), subtitle: `${formatPKR(totalDeposit)} deposited`, icon: TrendingUp, accent: "violet" as const, iconColor: "text-violet-700", iconBg: "bg-violet-50" },
+            { title: "Max Capacity", value: totalCapacity.toLocaleString(), subtitle: "Combined seats", icon: Users, accent: "gold" as const, iconColor: "text-amber-800", iconBg: "bg-amber-50" },
           ].map((stat, i) => (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: stat.delay }}
-              className={cn(
-                "bg-white rounded-2xl p-4 sm:p-5 shadow-premium border border-slate-100",
-                i === 2 ? "col-span-2 lg:col-span-1" : ""
-              )}
-            >
-              <div className="flex items-center justify-between mb-2 sm:mb-3">
-                <p className="text-xs text-slate-500 font-medium">{stat.label}</p>
-                <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center shrink-0", stat.bg)}>
-                  {stat.icon}
-                </div>
-              </div>
-              <p className={cn(
-                "font-bold text-slate-800",
-                typeof stat.value === "string" && stat.value.length > 10
-                  ? "text-lg sm:text-xl"
-                  : "text-2xl sm:text-3xl"
-              )}>
-                {stat.value}
-              </p>
-              <p className={cn("text-xs mt-1", stat.subColor)}>{stat.sub}</p>
-            </motion.div>
+            <StatCard
+              key={stat.title}
+              title={stat.title}
+              value={stat.value}
+              subtitle={stat.subtitle}
+              icon={stat.icon}
+              iconColor={stat.iconColor}
+              iconBg={stat.iconBg}
+              accent={stat.accent}
+              delay={i * 0.04}
+            />
           ))}
         </div>
 

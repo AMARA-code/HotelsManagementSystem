@@ -7,6 +7,27 @@ export type ViewerContext = {
   isStaff: boolean
 }
 
+type PublicRestaurantRow = {
+  restaurant_id: number
+  hotel_id: number
+  restaurant_name: string
+  cuisine_type: string | null
+  capacity: number | null
+  open_time: string | null
+  close_time: string | null
+  is_active: boolean
+  description?: string | null
+  images?: string[] | null
+  phone?: string | null
+  email?: string | null
+  opening_hours?: { display?: string } | string | null
+  menu_url?: string | null
+  menu_file_name?: string | null
+  accepts_bookings?: boolean | null
+  display_order?: number | null
+  hotels?: { hotel_name?: string | null; city?: string | null } | null
+}
+
 export async function getViewerContext(): Promise<ViewerContext> {
   const supabase = await createClient()
   const {
@@ -100,14 +121,32 @@ export async function getPublicRatePlans() {
 
 export async function getPublicRestaurants() {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('restaurants')
-    .select('restaurant_id, hotel_id, restaurant_name, cuisine_type, capacity, open_time, close_time, is_active, hotels(hotel_name, city)')
+    .select('restaurant_id, hotel_id, restaurant_name, cuisine_type, capacity, open_time, close_time, is_active, description, images, phone, email, opening_hours, menu_url, menu_file_name, accepts_bookings, display_order, hotels(hotel_name, city)')
     .eq('is_active', true)
+    .order('display_order', { ascending: true })
     .order('restaurant_name', { ascending: true })
 
-  return (data ?? []).map((r: any) => ({
+  const rows = error
+    ? (await supabase
+      .from('restaurants')
+      .select('restaurant_id, hotel_id, restaurant_name, cuisine_type, capacity, open_time, close_time, is_active, hotels(hotel_name, city)')
+      .eq('is_active', true)
+      .order('restaurant_name', { ascending: true })).data ?? []
+    : data ?? []
+
+  return (rows as unknown as PublicRestaurantRow[]).map((r) => ({
     ...r,
+    description: r.description ?? null,
+    images: Array.isArray(r.images) ? r.images : [],
+    phone: r.phone ?? null,
+    email: r.email ?? null,
+    opening_hours: r.opening_hours ?? null,
+    menu_url: r.menu_url ?? null,
+    menu_file_name: r.menu_file_name ?? null,
+    accepts_bookings: r.accepts_bookings ?? true,
+    display_order: r.display_order ?? 0,
     hotel_name: r.hotels?.hotel_name ?? '',
     city: r.hotels?.city ?? '',
   }))
@@ -126,13 +165,19 @@ export async function getGuestIdByEmail(email: string | null) {
 
 export async function getHotelById(hotelId: number) {
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
+    .from('hotels')
+    .select('hotel_id, hotel_name, city, state_province, star_rating, total_rooms, address_line1, phone, email, dining_intro')
+    .eq('hotel_id', hotelId)
+    .maybeSingle()
+
+  if (!error) return data
+  const fallback = await supabase
     .from('hotels')
     .select('hotel_id, hotel_name, city, state_province, star_rating, total_rooms, address_line1, phone, email')
     .eq('hotel_id', hotelId)
     .maybeSingle()
-
-  return data
+  return fallback.data ? { ...fallback.data, dining_intro: null } : null
 }
 
 export async function getRoomTypesByHotel(hotelId: number) {

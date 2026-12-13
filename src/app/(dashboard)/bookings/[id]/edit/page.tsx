@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useBooking, autoTransitionBookings } from '@/lib/hooks/useBookings'
 import { formatCurrency } from '@/lib/utils/formatters'
+import PageHeader from '@/components/shared/PageHeader'
 
 export default function EditBookingPage() {
   const params  = useParams()
@@ -227,24 +228,18 @@ export default function EditBookingPage() {
     <div className="space-y-6 pb-8 max-w-3xl mx-auto">
 
       {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-4"
-      >
-        <Link
-          href={`/bookings/${id}`}
-          className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Edit Booking</h1>
-          <p className="text-slate-500 mt-0.5">
-            {booking.confirmation_no} — {booking.guest?.first_name} {booking.guest?.last_name}
-          </p>
-        </div>
-      </motion.div>
+      <PageHeader
+        title="Edit Booking"
+        description={`${booking.confirmation_no} — ${booking.guest?.first_name} ${booking.guest?.last_name}`}
+        actions={
+          <Link
+            href={`/bookings/${id}`}
+            className="inline-flex items-center gap-2 rounded-lg border border-warm-200 bg-white px-3 py-2 text-sm font-medium text-warm-700 hover:bg-warm-50"
+          >
+            <ArrowLeft className="h-4 w-4" /> Booking
+          </Link>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 

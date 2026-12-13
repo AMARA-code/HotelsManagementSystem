@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import PaymentChoice from '../../../../../components/guest-portal/PaymentChoice'
 import JazzCashPayment from '../../../../../components/guest-portal/JazzCashPayment'
 import type { Booking } from '@/types/database'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
 
 type PageStep = 'loading' | 'choice' | 'jazzcash' | 'success' | 'error'
 
@@ -19,6 +20,7 @@ export default function PaymentPage() {
   const params = useParams()
   const router = useRouter()
   const bookingId = Number(params.id)
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
 
   const [step, setStep]       = useState<PageStep>('loading')
   const [booking, setBooking] = useState<Booking | null>(null)
@@ -29,12 +31,15 @@ export default function PaymentPage() {
 
   // ── Fetch booking ─────────────────────────────────────────────────
   useEffect(() => {
+    if (branchLoading || selectedBranchId === null) return
     if (!bookingId) { setStep('error'); setError('Invalid booking ID'); return }
 
-    supabase
+    let bookingQuery = supabase
       .from('bookings')
       .select('*, guests(*), hotels(*), room_types(type_name)')
       .eq('booking_id', bookingId)
+    if (selectedHotelId !== null) bookingQuery = bookingQuery.eq('hotel_id', selectedHotelId)
+    bookingQuery
       .single()
       .then(({ data, error: err }) => {
         if (err || !data) {
@@ -50,7 +55,7 @@ export default function PaymentPage() {
         setBooking(data as unknown as Booking)
         setStep('choice')
       })
-  }, [bookingId]) // eslint-disable-line
+  }, [branchLoading, bookingId, selectedBranchId, selectedHotelId]) // eslint-disable-line
 
   // ── Computed values ───────────────────────────────────────────────
   const totalAmount    = booking?.total_amount ?? 0

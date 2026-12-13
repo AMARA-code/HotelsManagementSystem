@@ -35,7 +35,7 @@ export default function VeloraPalaceLoader({
       style={{
         ...(isFull
           ? {
-              minHeight: '100vh',
+              minHeight: 'calc(100vh / var(--page-scale))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

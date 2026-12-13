@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import { Toaster } from "sonner";
+import { Suspense } from "react";
 import "./globals.css";
 import { cn } from "@/lib/utils";
-import AIChatbot from "@/components/guest-portal/AIChatbot";
+import GuestAIChatbotBoundary from "@/components/guest-portal/GuestAIChatbotBoundary";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const playfair = Playfair_Display({
@@ -38,7 +39,9 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col overflow-x-clip bg-background text-body">
         {children}
         <Toaster position="top-right" />
-        <AIChatbot />
+        <Suspense fallback={null}>
+          <GuestAIChatbotBoundary />
+        </Suspense>
       </body>
     </html>
   );

@@ -3,13 +3,18 @@
 import { motion } from 'framer-motion'
 import { Clock, Crown, ArrowRight, Building2 } from 'lucide-react'
 import Link from 'next/link'
-import { useRecentBookings } from '@/lib/hooks/useDashboard'
+import type { DashboardBooking } from '@/lib/hooks/useDashboard'
 import { formatCurrency, formatDate } from '@/lib/utils/formatters'
-import { vipColors, bookingStatusColors } from '@/lib/constants/colors'
+import { vipColors } from '@/lib/constants/colors'
 import { cn } from '@/lib/utils/cn'
 
-export default function RecentBookings() {
-  const { data, loading } = useRecentBookings()
+type Props = {
+  data: DashboardBooking[]
+  loading: boolean
+  error?: string | null
+}
+
+export default function RecentBookings({ data, loading, error }: Props) {
 
   return (
     <motion.div
@@ -46,11 +51,13 @@ export default function RecentBookings() {
               <div key={i} className="h-12 bg-slate-100 rounded-xl animate-pulse" />
             ))}
           </div>
+        ) : error ? (
+          <div role="alert" className="px-5 py-8 text-center text-sm text-rose-700">{error}</div>
+        ) : data.length === 0 ? (
+          <div className="px-5 py-8 text-center text-sm text-slate-500">No recent checkouts.</div>
         ) : (
           data.map((booking, idx) => {
             const vip    = vipColors[booking.vip_status as keyof typeof vipColors] ?? vipColors.none
-            const status = bookingStatusColors[booking.booking_status as keyof typeof bookingStatusColors] ?? bookingStatusColors.checked_out
-
             return (
               <motion.div
                 key={booking.booking_id}

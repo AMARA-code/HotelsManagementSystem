@@ -15,8 +15,9 @@ import { toast } from 'sonner'
 import { useBooking, updateBookingStatus } from '@/lib/hooks/useBookings'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils/formatters'
 import { vipColors } from '@/lib/constants/colors'
-import BookingStatusBadge from '@/components/bookings/BookingStatusBadge'
 import { cn } from '@/lib/utils/cn'
+import PageHeader from '@/components/shared/PageHeader'
+import StatusBadge from '@/components/shared/StatusBadge'
 
 export default function BookingDetailPage() {
   const params = useParams()
@@ -140,26 +141,15 @@ export default function BookingDetailPage() {
       )}
 
       {/* ── Header ────────────────────────────────────────────────────── */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-wrap items-center justify-between gap-3"
-      >
-        <div className="flex items-center gap-4">
+      <PageHeader
+        title={booking.confirmation_no}
+        description={`Created ${formatDateTime(booking.created_at)}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
           <Link href="/bookings" className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-all">
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-slate-900">{booking.confirmation_no}</h1>
-              <BookingStatusBadge status={booking.booking_status} size="lg" />
-            </div>
-            <p className="text-slate-500 mt-0.5">Created {formatDateTime(booking.created_at)}</p>
-          </div>
-        </div>
-
-        {/* Action buttons */}
-        <div className="flex items-center gap-3 flex-wrap">
+          <StatusBadge status={booking.booking_status} entity="booking" className="px-3 py-1 text-xs" />
 
           {/* ── CONFIRM BOOKING (pending → confirmed + email) ── */}
           {isPending && (
@@ -226,8 +216,9 @@ export default function BookingDetailPage() {
               Check Out
             </motion.button>
           )}
-        </div>
-      </motion.div>
+          </div>
+        }
+      />
 
       {/* ── Main grid ────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -6,13 +6,17 @@ const FILE = path.join(DATA_DIR, 'guest-forms.json')
 
 export type TableReservation = {
   id: string
-  status: 'pending' | 'confirmed' | 'cancelled'
+  status: 'pending' | 'confirmed' | 'declined' | 'completed' | 'no_show' | 'cancelled'
   createdAt: string
   hotelSlug: string
   hotelName: string
+  hotelId?: number
+  restaurantId?: number | null
   restaurant: string
   mealTime: string
   guests: string
+  adults?: number
+  children?: number
   allergies: string
   firstName: string
   lastName: string
@@ -22,6 +26,7 @@ export type TableReservation = {
   time: string
   comments: string
   offers: boolean
+  consent?: boolean
 }
 
 export type EventRfp = {
@@ -50,6 +55,7 @@ export type VenueMenu = {
   venueId: string
   venueName: string
   hotelSlug: string
+  kind?: 'dining' | 'wellness'
   fileName: string
   url: string
   uploadedAt: string
@@ -81,11 +87,18 @@ export async function getGuestForms() {
   return readStore()
 }
 
-export async function addTableReservation(row: Omit<TableReservation, 'id' | 'createdAt' | 'status'>) {
+export async function getVenueMenus(): Promise<VenueMenu[]> {
+  const store = await readStore()
+  return store.menus.map((menu) => ({ ...menu, kind: menu.kind ?? 'dining' }))
+}
+
+export async function addTableReservation(
+  row: Omit<TableReservation, 'createdAt' | 'status' | 'id'> & { id?: string }
+) {
   const store = await readStore()
   const item: TableReservation = {
     ...row,
-    id: `TBL-${Date.now()}`,
+    id: row.id ?? `TBL-${Date.now()}`,
     createdAt: new Date().toISOString(),
     status: 'pending',
   }
@@ -110,7 +123,7 @@ export async function addEventRfp(row: Omit<EventRfp, 'id' | 'createdAt' | 'stat
 export function setRecordStatus(
   kind: 'tables',
   id: string,
-  status: 'pending' | 'confirmed' | 'cancelled'
+  status: TableReservation['status']
 ): Promise<TableReservation | null>
 export function setRecordStatus(
   kind: 'rfps',
@@ -120,13 +133,18 @@ export function setRecordStatus(
 export async function setRecordStatus(
   kind: 'tables' | 'rfps',
   id: string,
-  status: 'pending' | 'confirmed' | 'cancelled'
+  status: TableReservation['status']
 ): Promise<TableReservation | EventRfp | null> {
   const store = await readStore()
   const list = store[kind]
   const item = list.find((r) => r.id === id)
   if (!item) return null
-  item.status = status
+  if (kind === 'tables') {
+    item.status = status
+  } else {
+    if (status !== 'pending' && status !== 'confirmed' && status !== 'cancelled') return null
+    item.status = status
+  }
   await writeStore(store)
   return item
 }

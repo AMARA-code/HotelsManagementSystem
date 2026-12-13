@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion'
 import { Search, Filter, X } from 'lucide-react'
 import type { BookingFilters } from '@/lib/hooks/useBookings'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
 
 interface BookingFiltersProps {
   filters: BookingFilters
@@ -17,13 +18,6 @@ const statusOptions = [
   { value: 'checked_out', label: 'Checked Out' },
   { value: 'cancelled',   label: 'Cancelled' },
   { value: 'no_show',     label: 'No Show' },
-]
-
-const hotelOptions = [
-  { value: 'all', label: 'All Hotels' },
-  { value: '1',   label: 'Karachi' },
-  { value: '2',   label: 'Lahore' },
-  { value: '3',   label: 'Islamabad' },
 ]
 
 const channelOptions = [
@@ -41,6 +35,10 @@ export default function BookingFiltersBar({
   onChange,
   total,
 }: BookingFiltersProps) {
+  const { hotels, selectedBranchId, selectedBranchName } = useAdminBranch()
+  const hotelOptions = selectedBranchId === 'all'
+    ? [{ value: 'all', label: 'All branches' }, ...hotels.map((hotel) => ({ value: String(hotel.hotel_id), label: hotel.label }))]
+    : [{ value: 'all', label: selectedBranchName }]
   const hasActiveFilters =
     filters.search ||
     (filters.status && filters.status !== 'all') ||
@@ -111,8 +109,9 @@ export default function BookingFiltersBar({
 
         {/* Hotel */}
         <select
-          value={filters.hotel_id}
+          value={selectedBranchId === 'all' ? filters.hotel_id : 'all'}
           onChange={e => onChange({ ...filters, hotel_id: e.target.value })}
+          disabled={selectedBranchId !== 'all'}
           className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-azure-500 focus:bg-white transition-all"
         >
           {hotelOptions.map(o => (

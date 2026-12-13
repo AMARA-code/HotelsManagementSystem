@@ -39,7 +39,7 @@ export async function proxy(request: NextRequest) {
     '/dashboard', '/bookings', '/rooms', '/guests',
     '/housekeeping', '/maintenance', '/finance', '/staff',
     '/loyalty', '/inventory', '/reviews', '/analytics',
-    '/restaurants', '/conference', '/my-account',
+    '/restaurants', '/dining', '/conference', '/my-account',
   ]
 
   const isProtected = protectedRoutes.some(route =>

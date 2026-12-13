@@ -1,150 +1,120 @@
 'use client'
 
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, Legend
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
 } from 'recharts'
-import { TrendingUp } from 'lucide-react'
+import ErrorState from '@/components/shared/ErrorState'
 import { useMonthlyRevenue } from '@/lib/hooks/useDashboard'
 
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-premium-lg">
-        <p className="font-semibold text-slate-800 mb-2">{label}</p>
-        {payload.map((entry: any, idx: number) => (
-          <div key={idx} className="flex items-center gap-2 text-sm">
-            <div
-              className="w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: entry.color }}
-            />
-            <span className="text-slate-500">{entry.name}:</span>
-            <span className="font-semibold text-slate-800">
-              {entry.name === 'Revenue'
-                ? `PKR ${entry.value.toLocaleString()}`
-                : entry.value
-              }
-            </span>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  return null
+type ChartTooltipProps = {
+  active?: boolean
+  payload?: Array<{ name?: string; value?: number | string; color?: string }>
+  label?: string
+}
+
+const CustomTooltip = ({ active, payload, label }: ChartTooltipProps) => {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="rounded-lg border border-warm-200 bg-white p-3 shadow-lg">
+      <p className="mb-1.5 text-xs font-semibold text-warm-900">{label}</p>
+      {payload.map((entry, index) => (
+        <p key={index} className="text-xs text-warm-700">
+          {entry.name}: {entry.name === 'Revenue' ? `PKR ${Number(entry.value).toLocaleString()}` : entry.value}
+        </p>
+      ))}
+    </div>
+  )
 }
 
 export default function RevenueChart() {
-  const { data, loading } = useMonthlyRevenue()
-
-  // Get the years present in data for dynamic label
-  const currentYear = new Date().getFullYear()
+  const [year, setYear] = useState(new Date().getFullYear())
+  const { data, years, loading, error } = useMonthlyRevenue(year)
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.3 }}
-      className="bg-white rounded-2xl border border-slate-100 shadow-card overflow-hidden"
+      className="dashboard-card overflow-hidden rounded-xl"
+      aria-labelledby="revenue-overview-title"
     >
-      {/* Header */}
-      <div className="p-6 border-b border-slate-100">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-slate-900 text-lg">Revenue Overview</h3>
-            <p className="text-slate-400 text-sm mt-0.5">
-              Monthly revenue breakdown — all bookings
-            </p>
-          </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-100">
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
-            <span className="text-sm font-semibold text-emerald-700">+12.5%</span>
-          </div>
+      <header className="flex items-center justify-between gap-3 border-b border-warm-200 px-4 py-3">
+        <div>
+          <h2 id="revenue-overview-title" className="text-sm font-semibold text-warm-900">Revenue overview</h2>
+          <p className="mt-0.5 text-xs text-warm-600">Collected revenue and bookings by month</p>
         </div>
-      </div>
+        <label className="flex items-center gap-2 text-xs font-medium text-warm-700">
+          <span className="sr-only">Revenue year</span>
+          <select
+            value={year}
+            onChange={(event) => setYear(Number(event.target.value))}
+            className="rounded-md border border-warm-300 bg-white px-2 py-1.5 text-xs text-warm-900"
+          >
+            {[...new Set([year, ...years])].sort((a, b) => b - a).map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      </header>
 
-      {/* Chart */}
-      <div className="p-6">
-        {loading ? (
-          <div className="h-72 flex items-center justify-center">
-            <div className="w-8 h-8 border-2 border-azure-200 border-t-azure-500 rounded-full animate-spin" />
-          </div>
+      <div className="p-3">
+        {error ? (
+          <ErrorState message={error} />
+        ) : loading ? (
+          <div className="h-[210px] animate-pulse rounded-lg bg-warm-100" />
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart
-              data={data}
-              margin={{ top: 5, right: 10, left: 10, bottom: 5 }}
-            >
+          <ResponsiveContainer width="100%" height={220}>
+            <AreaChart data={data} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
               <defs>
-                <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%"  stopColor="#0e8ee6" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#0e8ee6" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="bookingsGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%"  stopColor="#f59e0b" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                <linearGradient id="dashboardRevenueFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.18} />
+                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis
-                dataKey="month"
-                tick={{ fill: '#94a3b8', fontSize: 12 }}
-                axisLine={{ stroke: '#e2e8f0' }}
-                tickLine={false}
-              />
+              <CartesianGrid strokeDasharray="3 3" stroke="#eee9e1" vertical={false} />
+              <XAxis dataKey="month" tick={{ fill: '#78716c', fontSize: 10 }} axisLine={false} tickLine={false} />
               <YAxis
                 yAxisId="revenue"
-                orientation="left"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                tick={{ fill: '#78716c', fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) =>
-                  v >= 1000000
-                    ? `${(v / 1000000).toFixed(1)}M`
-                    : `${(v / 1000).toFixed(0)}K`
-                }
+                tickFormatter={(value) => value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : `${Math.round(value / 1000)}K`}
               />
-              <YAxis
-                yAxisId="bookings"
-                orientation="right"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
+              <YAxis yAxisId="bookings" orientation="right" tick={{ fill: '#78716c', fontSize: 10 }} axisLine={false} tickLine={false} />
               <Tooltip content={<CustomTooltip />} />
-              <Legend
-                wrapperStyle={{
-                  paddingTop: '16px',
-                  fontSize: '13px',
-                  color: '#64748b',
-                }}
-              />
+              <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
               <Area
                 yAxisId="revenue"
                 type="monotone"
                 dataKey="revenue"
                 name="Revenue"
-                stroke="#0e8ee6"
-                strokeWidth={2.5}
-                fill="url(#revenueGradient)"
-                dot={{ fill: '#0e8ee6', strokeWidth: 0, r: 4 }}
-                activeDot={{ r: 6, fill: '#0e8ee6', strokeWidth: 2, stroke: '#fff' }}
+                stroke="#2563eb"
+                strokeWidth={2}
+                fill="url(#dashboardRevenueFill)"
+                activeDot={{ r: 4 }}
               />
               <Area
                 yAxisId="bookings"
                 type="monotone"
                 dataKey="bookings"
                 name="Bookings"
-                stroke="#f59e0b"
-                strokeWidth={2.5}
-                fill="url(#bookingsGradient)"
-                dot={{ fill: '#f59e0b', strokeWidth: 0, r: 4 }}
-                activeDot={{ r: 6, fill: '#f59e0b', strokeWidth: 2, stroke: '#fff' }}
+                stroke="#c2610c"
+                strokeWidth={2}
+                fill="none"
+                activeDot={{ r: 4 }}
               />
             </AreaChart>
           </ResponsiveContainer>
         )}
       </div>
-    </motion.div>
+    </motion.section>
   )
 }

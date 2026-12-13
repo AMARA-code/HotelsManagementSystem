@@ -27,52 +27,24 @@ export default function MaintenanceStats({ stats, loading }: MaintenanceStatsPro
       value: stats.open,
       sub: `${stats.total} total`,
       icon: AlertTriangle,
-      gradient: 'from-rose-500 to-rose-600',
-      lightBg: 'bg-rose-50',
-      border: 'border-rose-100',
-      numColor: 'text-rose-600',
-      subColor: 'text-rose-400',
-      iconBg: 'bg-rose-100',
-      iconColor: 'text-rose-600',
     },
     {
       label: 'In Progress',
       value: stats.inProgress,
       sub: 'Active now',
       icon: Clock,
-      gradient: 'from-amber-500 to-orange-500',
-      lightBg: 'bg-amber-50',
-      border: 'border-amber-100',
-      numColor: 'text-amber-600',
-      subColor: 'text-amber-400',
-      iconBg: 'bg-amber-100',
-      iconColor: 'text-amber-600',
     },
     {
       label: 'Completed',
       value: stats.completed,
       sub: 'Resolved',
       icon: CheckCircle2,
-      gradient: 'from-emerald-500 to-teal-500',
-      lightBg: 'bg-emerald-50',
-      border: 'border-emerald-100',
-      numColor: 'text-emerald-600',
-      subColor: 'text-emerald-400',
-      iconBg: 'bg-emerald-100',
-      iconColor: 'text-emerald-600',
     },
     {
       label: 'High Priority',
       value: stats.highPriority,
       sub: 'Urgent',
       icon: Wrench,
-      gradient: 'from-blue-500 to-violet-500',
-      lightBg: 'bg-blue-50',
-      border: 'border-blue-100',
-      numColor: 'text-blue-600',
-      subColor: 'text-blue-400',
-      iconBg: 'bg-blue-100',
-      iconColor: 'text-blue-600',
     },
   ]
 
@@ -90,33 +62,18 @@ export default function MaintenanceStats({ stats, loading }: MaintenanceStatsPro
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.06, duration: 0.35, ease: 'easeOut' }}
               whileHover={{ y: -2, transition: { duration: 0.15 } }}
-              className={`
-                relative overflow-hidden rounded-xl sm:rounded-2xl border ${card.border}
-                ${card.lightBg} p-3 sm:p-4 w-full
-              `}
+              className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-warm-200 bg-white p-3 shadow-card sm:p-4"
             >
-              {/* Subtle top-right glow blob */}
-              <div className={`
-                absolute -right-4 -top-4 w-16 h-16 sm:w-20 sm:h-20 rounded-full
-                bg-gradient-to-br ${card.gradient} opacity-10 pointer-events-none
-              `} />
-
               <div className="relative z-10 flex flex-col gap-2 sm:gap-3">
-                {/* Icon */}
-                <div className={`
-                  inline-flex items-center justify-center
-                  w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl
-                  ${card.iconBg} shadow-sm
-                `}>
-                  <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${card.iconColor}`} />
+                <div className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-warm-100 sm:h-9 sm:w-9 sm:rounded-xl">
+                  <Icon className="h-3.5 w-3.5 text-azure-700 sm:h-4 sm:w-4" />
                 </div>
 
-                {/* Number */}
                 {loading ? (
                   <div className="h-6 sm:h-8 w-8 sm:w-12 bg-white/70 animate-pulse rounded-lg" />
                 ) : (
                   <motion.p
-                    className={`text-xl sm:text-3xl font-bold ${card.numColor} font-display leading-none`}
+                    className="font-display text-xl font-bold leading-none text-warm-900 sm:text-3xl"
                     initial={{ scale: 0.7, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ delay: i * 0.06 + 0.1, type: 'spring', stiffness: 200 }}
@@ -125,15 +82,14 @@ export default function MaintenanceStats({ stats, loading }: MaintenanceStatsPro
                   </motion.p>
                 )}
 
-                {/* Label + sub */}
                 <div>
-                  <p className="text-[11px] sm:text-xs font-semibold text-slate-700 leading-tight">
+                  <p className="text-[11px] font-semibold leading-tight text-warm-700 sm:text-xs">
                     {card.label}
                   </p>
                   {loading ? (
                     <div className="h-2.5 w-10 bg-white/70 animate-pulse rounded mt-1" />
                   ) : (
-                    <p className={`text-[10px] sm:text-[11px] ${card.subColor} mt-0.5`}>
+                    <p className="mt-0.5 text-[10px] text-warm-500 sm:text-[11px]">
                       {card.sub}
                     </p>
                   )}
@@ -151,19 +107,19 @@ export default function MaintenanceStats({ stats, loading }: MaintenanceStatsPro
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.26, duration: 0.35, ease: 'easeOut' }}
-          className="flex items-center gap-2 sm:gap-3 rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-sm p-2.5 sm:p-4 w-full overflow-hidden"
+          className="flex w-full items-center gap-2 overflow-hidden rounded-xl border border-warm-200 bg-white p-2.5 shadow-card sm:gap-3 sm:rounded-2xl sm:p-4"
         >
-          <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center shrink-0">
-            <TrendingUp className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-white" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-warm-100 sm:h-10 sm:w-10 sm:rounded-xl">
+            <TrendingUp className="h-3.5 w-3.5 text-azure-700 sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0 flex-1 overflow-hidden">
-            <p className="text-[9px] sm:text-xs text-slate-500 font-medium leading-tight truncate">
+            <p className="truncate text-[9px] font-medium leading-tight text-warm-600 sm:text-xs">
               Est. Cost
             </p>
             {loading ? (
               <div className="h-4 sm:h-6 w-16 sm:w-24 bg-slate-100 animate-pulse rounded mt-0.5" />
             ) : (
-              <p className="text-xs sm:text-base font-bold text-slate-800 font-display truncate">
+              <p className="truncate font-display text-xs font-bold text-warm-900 sm:text-base">
                 {formatCurrency(stats.totalEstimatedCost)}
               </p>
             )}
@@ -175,19 +131,19 @@ export default function MaintenanceStats({ stats, loading }: MaintenanceStatsPro
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.32, duration: 0.35, ease: 'easeOut' }}
-          className="flex items-center gap-2 sm:gap-3 rounded-xl sm:rounded-2xl border border-emerald-200 bg-emerald-50 shadow-sm p-2.5 sm:p-4 w-full overflow-hidden"
+          className="flex w-full items-center gap-2 overflow-hidden rounded-xl border border-warm-200 bg-white p-2.5 shadow-card sm:gap-3 sm:rounded-2xl sm:p-4"
         >
-          <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shrink-0">
-            <DollarSign className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-white" />
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-warm-100 sm:h-10 sm:w-10 sm:rounded-xl">
+            <DollarSign className="h-3.5 w-3.5 text-azure-700 sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0 flex-1 overflow-hidden">
-            <p className="text-[9px] sm:text-xs text-slate-500 font-medium leading-tight truncate">
+            <p className="truncate text-[9px] font-medium leading-tight text-warm-600 sm:text-xs">
               Actual Cost
             </p>
             {loading ? (
               <div className="h-4 sm:h-6 w-16 sm:w-24 bg-emerald-100 animate-pulse rounded mt-0.5" />
             ) : (
-              <p className="text-xs sm:text-base font-bold text-emerald-700 font-display truncate">
+              <p className="truncate font-display text-xs font-bold text-warm-900 sm:text-base">
                 {formatCurrency(stats.totalActualCost)}
               </p>
             )}

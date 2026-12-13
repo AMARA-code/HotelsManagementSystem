@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Star, Search, MessageSquare, Reply, Award, Building2,
@@ -11,7 +11,10 @@ import {
 import { format } from "date-fns";
 import { cn } from "@/lib/utils/cn";
 import { createBrowserClient } from "@supabase/ssr";
-import { PagePurposeAvatar } from "@/components/layout/PagePurposeAvatar";
+import { useAdminBranch } from "@/lib/hooks/useAdminBranch";
+import ErrorState from "@/components/shared/ErrorState";
+import PageHeader from "@/components/shared/PageHeader";
+import StatCard from "@/components/shared/StatCard";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Review {
@@ -447,8 +450,10 @@ function GuestReviewCard({
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function ReviewsPage() {
+  const { hotels, selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [reviews, setReviews]                 = useState<Review[]>([]);
   const [loading, setLoading]                 = useState(true);
+  const [loadError, setLoadError]             = useState<string | null>(null);
   const [search, setSearch]                   = useState("");
   const [hotelFilter, setHotelFilter]         = useState("all");
   const [platformFilter, setPlatformFilter]   = useState("all");
@@ -456,14 +461,16 @@ export default function ReviewsPage() {
   const [sortBy, setSortBy]                   = useState<"date" | "rating">("date");
   const [showFilters, setShowFilters]         = useState(false);
 
-  const supabase = createBrowserClient(
+  const supabase = useMemo(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  ), []);
 
-  const fetchReviews = async () => {
+  const fetchReviews = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true);
-    const { data, error } = await supabase
+    setLoadError(null)
+    let query = supabase
       .from("reviews")
       .select(`
         review_id, hotel_id, guest_id,
@@ -475,9 +482,14 @@ export default function ReviewsPage() {
         hotels(hotel_name)
       `)
       .eq("is_published", true)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+    if (selectedHotelId !== null) query = query.eq("hotel_id", selectedHotelId)
+    const { data, error } = await query
 
-    if (!error && data) {
+    if (error) {
+      console.error("Reviews page query failed:", error)
+      setLoadError("Reviews could not be loaded.")
+    } else if (data) {
       setReviews(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         data.map((r: any) => ({
@@ -489,9 +501,9 @@ export default function ReviewsPage() {
       );
     }
     setLoading(false);
-  };
+  }, [branchLoading, selectedBranchId, selectedHotelId, supabase]);
 
-  useEffect(() => { fetchReviews(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void fetchReviews(); }, [fetchReviews]);
 
   const handleReplySubmit = async (reviewId: number, text: string): Promise<void> => {
     const { error } = await supabase
@@ -527,14 +539,15 @@ export default function ReviewsPage() {
     ? Math.round((sentimentCounts.positive / reviews.length) * 100)
     : 0;
 
-  const hotelStats = [
-    { hotel_id: 1, hotel_name: "Grand Azure Karachi",      color: "azure"   },
-    { hotel_id: 2, hotel_name: "Grand Azure Lahore",       color: "emerald" },
-    { hotel_id: 3, hotel_name: "Grand Azure Islamabad", color: "violet"  },
-  ].map((h) => {
+  const visibleHotels = selectedHotelId === null
+    ? hotels
+    : hotels.filter((hotel) => hotel.hotel_id === selectedHotelId)
+  const hotelStats = visibleHotels.map((h, index) => {
     const hr = reviews.filter((r) => r.hotel_id === h.hotel_id);
     return {
-      ...h,
+      hotel_id: h.hotel_id,
+      hotel_name: h.hotel_name,
+      color: ["azure", "emerald", "violet"][index % 3],
       total: hr.length,
       avg_rating: hr.length
         ? parseFloat((hr.reduce((s, r) => s + r.overall_rating, 0) / hr.length).toFixed(1))
@@ -546,7 +559,7 @@ export default function ReviewsPage() {
 
   // ── Filter individual reviews first, then group ──
   const filteredReviews = reviews.filter((r) => {
-    if (hotelFilter !== "all" && r.hotel_id !== parseInt(hotelFilter)) return false;
+    if (selectedBranchId === "all" && hotelFilter !== "all" && r.hotel_id !== parseInt(hotelFilter)) return false;
     if (platformFilter !== "all" && r.platform !== platformFilter) return false;
     if (sentimentFilter !== "all" && getSentiment(r.overall_rating) !== sentimentFilter) return false;
     if (search) {
@@ -578,84 +591,39 @@ export default function ReviewsPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-5 sm:space-y-6">
+        {loadError && <ErrorState message={loadError} />}
 
-        {/* PAGE HEADER */}
-        <motion.div
-          initial={{ opacity: 0, y: -16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col xs:flex-row xs:items-center xs:justify-between gap-3"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <PagePurposeAvatar variant="reviews" size={44} className="shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-display font-bold text-gradient-azure leading-tight">
-                Guest Reviews
-              </h1>
-              <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-                Monitor and respond to guest feedback across all properties
-              </p>
+        <PageHeader
+          title="Guest Reviews"
+          description="Monitor and respond to guest feedback across properties"
+          actions={
+            <div className="inline-flex items-center gap-2 rounded-lg border border-warm-200 bg-white px-3 py-2">
+              <Star className="h-4 w-4 fill-current text-amber-500" />
+              <span className="text-lg font-semibold tabular-nums text-warm-900">{avgRating}</span>
+              <span className="text-xs text-warm-500">/10</span>
             </div>
-          </div>
-          <div className="flex items-center gap-2 bg-white px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-premium border border-slate-100 self-start xs:self-auto shrink-0">
-            <Star className="w-4 h-4 sm:w-5 sm:h-5 text-gold-500 fill-gold-500" />
-            <span className="text-xl sm:text-2xl font-bold text-slate-800">{avgRating}</span>
-            <span className="text-xs text-slate-400">/10 avg</span>
-          </div>
-        </motion.div>
+          }
+        />
 
         {/* SUMMARY STATS */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            {
-              label: "Total Reviews", value: reviews.length, sub: "Across 3 properties",
-              subColor: "text-azure-500", icon: <MessageSquare className="w-4 h-4 text-white" />,
-              bg: "gradient-azure", delay: 0.05,
-            },
-            {
-              label: "Response Rate", value: `${responseRate}%`, sub: `${repliedCount} replied`,
-              subColor: "text-emerald-600", icon: <CheckCircle2 className="w-4 h-4 text-white" />,
-              bg: "bg-emerald-500", delay: 0.1, progress: responseRate,
-            },
-            {
-              label: "Awaiting Reply", value: pendingCount, sub: "Needs attention",
-              subColor: "text-amber-600", icon: <Clock className="w-4 h-4 text-white" />,
-              bg: "bg-amber-400", delay: 0.15,
-            },
-            {
-              label: "Positive Rate", value: `${positiveRate}%`, sub: `${sentimentCounts.positive} positive`,
-              subColor: "text-violet-600", icon: <Smile className="w-4 h-4 text-white" />,
-              bg: "bg-violet-500", delay: 0.2,
-            },
+            { title: "Total Reviews", value: String(reviews.length), subtitle: "All properties", icon: MessageSquare, accent: "azure" as const, iconColor: "text-sky-700", iconBg: "bg-sky-50" },
+            { title: "Response Rate", value: `${responseRate}%`, subtitle: `${repliedCount} replied`, icon: CheckCircle2, accent: "emerald" as const, iconColor: "text-emerald-700", iconBg: "bg-emerald-50" },
+            { title: "Awaiting Reply", value: String(pendingCount), subtitle: "Needs attention", icon: Clock, accent: "gold" as const, iconColor: "text-amber-800", iconBg: "bg-amber-50" },
+            { title: "Positive Rate", value: `${positiveRate}%`, subtitle: `${sentimentCounts.positive} positive`, icon: Smile, accent: "violet" as const, iconColor: "text-violet-700", iconBg: "bg-violet-50" },
           ].map((stat, i) => (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: stat.delay }}
-              className={cn(
-                "bg-white rounded-2xl p-4 sm:p-5 shadow-premium border border-slate-100",
-                i === 0 ? "col-span-2 lg:col-span-1" : ""
-              )}
-            >
-              <div className="flex items-center justify-between mb-2 sm:mb-3">
-                <p className="text-xs text-slate-500 font-medium">{stat.label}</p>
-                <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center shrink-0", stat.bg)}>
-                  {stat.icon}
-                </div>
-              </div>
-              <p className="text-2xl sm:text-3xl font-bold text-slate-800">{stat.value}</p>
-              {"progress" in stat && (
-                <div className="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${stat.progress}%` }}
-                    transition={{ delay: 0.7, duration: 0.9 }}
-                    className="h-full bg-emerald-500 rounded-full"
-                  />
-                </div>
-              )}
-              <p className={cn("text-xs mt-1", stat.subColor)}>{stat.sub}</p>
-            </motion.div>
+            <StatCard
+              key={stat.title}
+              title={stat.title}
+              value={stat.value}
+              subtitle={stat.subtitle}
+              icon={stat.icon}
+              iconColor={stat.iconColor}
+              iconBg={stat.iconBg}
+              accent={stat.accent}
+              delay={i * 0.04}
+            />
           ))}
         </div>
 
@@ -782,14 +750,15 @@ export default function ReviewsPage() {
                 className="flex flex-wrap gap-2 mb-3 overflow-hidden"
               >
                 <select
-                  value={hotelFilter}
+                  value={selectedBranchId === "all" ? hotelFilter : "all"}
                   onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setHotelFilter(e.target.value)}
+                  disabled={selectedBranchId !== "all"}
                   className="text-sm bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-600 focus:outline-none focus:ring-2 focus:ring-azure-200 flex-1 min-w-[140px]"
                 >
                   <option value="all">All Hotels</option>
-                  <option value="1">Karachi</option>
-                  <option value="2">Lahore</option>
-                  <option value="3">Islamabad</option>
+                  {hotels.map((hotel) => (
+                    <option key={hotel.hotel_id} value={hotel.hotel_id}>{hotel.label}</option>
+                  ))}
                 </select>
                 <select
                   value={platformFilter}

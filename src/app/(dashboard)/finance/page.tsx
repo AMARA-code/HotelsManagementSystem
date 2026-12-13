@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   TrendingUp, FileText, CreditCard, Building2,
@@ -16,7 +16,9 @@ import {
 } from 'recharts'
 import { cn } from '@/lib/utils/cn'
 import { formatCurrency } from '@/lib/utils/formatters'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
+import StatCard from '@/components/shared/StatCard'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Invoice {
@@ -116,40 +118,6 @@ function CustomTooltip({ active, payload, label }: {
         </p>
       ))}
     </div>
-  )
-}
-
-// ─── Stat Card ────────────────────────────────────────────────────────────────
-function StatCard({ title, value, subtitle, icon: Icon, gradient, delay = 0, trend }: {
-  title: string; value: string; subtitle: string; icon: React.ElementType
-  gradient: string; delay?: number; trend?: { value: string; up: boolean }
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.4 }}
-      className="bg-white rounded-2xl shadow-premium hover:shadow-premium-lg transition-all duration-300 p-5 md:p-6 border border-slate-100 group relative overflow-hidden"
-    >
-      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        style={{ background: 'radial-gradient(circle at 80% 20%, rgba(14,142,230,0.04) 0%, transparent 70%)' }} />
-      <div className="flex items-start justify-between mb-4">
-        <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center shadow-sm flex-shrink-0', gradient)}>
-          <Icon className="w-5 h-5 text-white" />
-        </div>
-        {trend && (
-          <span className={cn('flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full',
-            trend.up ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-          )}>
-            <ArrowUpRight className="w-3 h-3" />
-            {trend.value}
-          </span>
-        )}
-      </div>
-      <p className="text-xl md:text-2xl font-bold text-slate-800 font-display mb-1 break-all">{value}</p>
-      <p className="text-sm font-semibold text-slate-600">{title}</p>
-      <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
-    </motion.div>
   )
 }
 
@@ -334,6 +302,7 @@ function InvoiceModal({ invoice, payment, onClose }: {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function FinancePage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [invoices,        setInvoices]        = useState<Invoice[]>([])
   const [payments,        setPayments]        = useState<Payment[]>([])
   const [loading,         setLoading]         = useState(true)
@@ -343,18 +312,35 @@ export default function FinancePage() {
   const [activeTab,       setActiveTab]       = useState<'overview' | 'invoices' | 'payments'>('overview')
   const [exportOpen,      setExportOpen]      = useState(false)
 
-  useEffect(() => { fetchData() }, [])
-
-  async function fetchData() {
+  const fetchData = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true)
     try {
-      const [invRes, payRes, bookRes, guestRes, hotelRes] = await Promise.all([
-        supabase.from('invoices').select('*').order('invoice_date', { ascending: false }),
-        supabase.from('payments').select('*').order('paid_at', { ascending: false }),
-        supabase.from('bookings').select('booking_id, check_in_date, check_out_date, booking_status, total_amount'),
-        supabase.from('guests').select('guest_id, first_name, last_name, email'),
-        supabase.from('hotels').select('hotel_id, hotel_name'),
+      let invoiceQuery = supabase.from('invoices').select('*').order('invoice_date', { ascending: false })
+      if (selectedHotelId !== null) invoiceQuery = invoiceQuery.eq('hotel_id', selectedHotelId)
+      const invRes = await invoiceQuery
+      if (invRes.error) throw invRes.error
+      const invoiceRows = invRes.data ?? []
+      const invoiceIds = invoiceRows.map((invoice: any) => invoice.invoice_id)
+      const bookingIds = [...new Set(invoiceRows.map((invoice: any) => invoice.booking_id))]
+      const guestIds = [...new Set(invoiceRows.map((invoice: any) => invoice.guest_id))]
+      const hotelIds = [...new Set(invoiceRows.map((invoice: any) => invoice.hotel_id))]
+      const [payRes, bookRes, guestRes, hotelRes] = await Promise.all([
+        invoiceIds.length
+          ? supabase.from('payments').select('*').in('invoice_id', invoiceIds).order('paid_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        bookingIds.length
+          ? supabase.from('bookings').select('booking_id, check_in_date, check_out_date, booking_status, total_amount').in('booking_id', bookingIds)
+          : Promise.resolve({ data: [], error: null }),
+        guestIds.length
+          ? supabase.from('guests').select('guest_id, first_name, last_name, email').in('guest_id', guestIds)
+          : Promise.resolve({ data: [], error: null }),
+        hotelIds.length
+          ? supabase.from('hotels').select('hotel_id, hotel_name').in('hotel_id', hotelIds)
+          : Promise.resolve({ data: [], error: null }),
       ])
+      const queryError = [payRes.error, bookRes.error, guestRes.error, hotelRes.error].find(Boolean)
+      if (queryError) throw queryError
 
       const bookingMap = Object.fromEntries(
         (bookRes.data || []).map((b: any) => [b.booking_id, b])
@@ -397,9 +383,12 @@ export default function FinancePage() {
       }
     } catch (err) {
       console.error('Finance fetch error:', err)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-  }
+  }, [branchLoading, selectedBranchId, selectedHotelId])
+
+  useEffect(() => { void fetchData() }, [fetchData])
 
   // ── Derived stats — computed live from DB, not seed data ──────────────────
   const totalRevenue   = invoices.reduce((s, inv) => s + parseFloat(inv.total_amount), 0)
@@ -612,21 +601,12 @@ export default function FinancePage() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-slate-50/50 p-4 md:p-6 lg:p-8">
+    <div className="min-h-screen space-y-4 p-3 sm:p-4 lg:p-6">
 
       {/* Header */}
-      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <PagePurposeAvatar variant="finance" size={44} className="shadow-sm shrink-0 mt-0.5" />
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-slate-900 font-display">
-                Finance &amp; Invoicing
-              </h1>
-              <p className="text-slate-500 text-sm mt-0.5">Revenue overview across all properties</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
+      <PageHeader title="Finance & Invoicing" description="Revenue overview across the active branch scope" />
+      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
+          <div className="flex items-center gap-2">
             <button onClick={fetchData}
               className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-600 bg-white rounded-xl shadow-card hover:shadow-card-hover border border-slate-200 transition-all">
               <RefreshCw className="w-4 h-4" />
@@ -707,7 +687,6 @@ export default function FinancePage() {
               </AnimatePresence>
             </div>
           </div>
-        </div>
       </motion.div>
 
       {/* Stat Cards — all four now read from live DB data */}
@@ -715,27 +694,31 @@ export default function FinancePage() {
         <StatCard
           title="Total Revenue"
           value={formatCurrency(totalRevenue)}
-          subtitle="All properties combined"
+          subtitle="All properties"
           icon={TrendingUp}
-          gradient="gradient-azure"
+          iconColor="text-sky-700"
+          iconBg="bg-sky-50"
+          accent="azure"
           delay={0}
-          trend={{ value: '+12.4%', up: true }}
         />
         <StatCard
           title="Total Collected"
           value={formatCurrency(safeCollected)}
           subtitle="Payments received"
           icon={Wallet}
-          gradient="bg-gradient-to-br from-emerald-400 to-emerald-600"
+          iconColor="text-emerald-700"
+          iconBg="bg-emerald-50"
+          accent="emerald"
           delay={0.05}
-          trend={{ value: totalRevenue > 0 ? `${Math.round((safeCollected / totalRevenue) * 100)}%` : '0%', up: true }}
         />
         <StatCard
           title="Total Invoices"
           value={String(totalInvoices)}
-          subtitle="Across all hotels"
+          subtitle="Across all branches"
           icon={FileText}
-          gradient="bg-gradient-to-br from-violet-400 to-violet-600"
+          iconColor="text-violet-700"
+          iconBg="bg-violet-50"
+          accent="violet"
           delay={0.1}
         />
         <StatCard
@@ -743,7 +726,9 @@ export default function FinancePage() {
           value={String(payments.length)}
           subtitle={`${formatCurrency(totalPayments)} processed`}
           icon={Receipt}
-          gradient="bg-gradient-to-br from-amber-400 to-orange-500"
+          iconColor="text-amber-800"
+          iconBg="bg-amber-50"
+          accent="gold"
           delay={0.15}
         />
       </div>

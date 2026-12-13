@@ -3,13 +3,18 @@
 import { motion } from 'framer-motion'
 import { CalendarCheck, Crown, ArrowRight, Building2, BedDouble } from 'lucide-react'
 import Link from 'next/link'
-import { useTodayArrivals } from '@/lib/hooks/useDashboard'
+import type { DashboardBooking } from '@/lib/hooks/useDashboard'
 import { formatCurrency, formatDate } from '@/lib/utils/formatters'
 import { vipColors, bookingStatusColors } from '@/lib/constants/colors'
 import { cn } from '@/lib/utils/cn'
 
-export default function TodayArrivals() {
-  const { data, loading } = useTodayArrivals()
+type Props = {
+  data: DashboardBooking[]
+  loading: boolean
+  error?: string | null
+}
+
+export default function TodayArrivals({ data, loading, error }: Props) {
 
   return (
     <motion.div
@@ -25,9 +30,9 @@ export default function TodayArrivals() {
             <CalendarCheck className="w-4 h-4 text-emerald-600" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-sm">Active Bookings</h3>
+            <h3 className="font-bold text-slate-900 text-sm">Today&apos;s Arrivals</h3>
             <p className="text-slate-400 text-xs">
-              {loading ? '...' : `${data.length} confirmed & checked in`}
+              {loading ? '...' : `${data.length} confirmed check-ins`}
             </p>
           </div>
         </div>
@@ -48,6 +53,8 @@ export default function TodayArrivals() {
               <div key={i} className="h-12 bg-slate-100 rounded-xl animate-pulse" />
             ))}
           </div>
+        ) : error ? (
+          <div role="alert" className="px-5 py-8 text-center text-sm text-rose-700">{error}</div>
         ) : data.length === 0 ? (
           <div className="py-10 text-center">
             <CalendarCheck className="w-8 h-8 text-slate-200 mx-auto mb-2" />
@@ -108,7 +115,7 @@ export default function TodayArrivals() {
                         {formatDate(arrival.check_in_date)}
                       </p>
                       <p className="text-xs text-slate-400">
-                        {arrival.total_nights}n · {arrival.adults + arrival.children} guests
+                        {arrival.total_nights}n · {(arrival.adults ?? 0) + (arrival.children ?? 0)} guests
                       </p>
                     </div>
                     <div className="text-right">

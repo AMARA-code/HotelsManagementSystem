@@ -3,6 +3,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
+import { autoTransitionBookings } from '@/lib/bookings/autoTransitionBookings'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+
+export { autoTransitionBookings } from '@/lib/bookings/autoTransitionBookings'
 
 export interface Booking {
   booking_id: number
@@ -76,128 +80,15 @@ export interface BookingFilters {
   date_to: string
 }
 
-// ── Auto-transition bookings + fully reconcile room statuses ───────────────
-// NOTE: 'pending' bookings are intentionally excluded from all auto-transitions.
-// They must be manually confirmed by an admin via the booking detail page.
-// Only 'confirmed' and 'checked_in' bookings are eligible for auto-transition.
-export async function autoTransitionBookings(): Promise<void> {
-  const supabase = createClient()
-  const today = new Date().toISOString().split('T')[0] // YYYY-MM-DD
-
-  try {
-    // ── STEP 1: Fix booking statuses ──────────────────────────────────────
-    // Pending bookings are NEVER auto-transitioned — admin must confirm them first.
-
-    // A) confirmed → checked_in  (check-in reached, not yet departed)
-    const { data: toCheckIn } = await supabase
-      .from('bookings')
-      .select('booking_id')
-      .eq('booking_status', 'confirmed')
-      .eq('is_deleted', false)
-      .lte('check_in_date', today)
-      .gt('check_out_date', today)
-
-    if (toCheckIn && toCheckIn.length > 0) {
-      await supabase
-        .from('bookings')
-        .update({ booking_status: 'checked_in' })
-        .in('booking_id', toCheckIn.map((b: any) => b.booking_id))
-    }
-
-    // B) checked_in → checked_out  (checkout date reached)
-    const { data: toCheckOut } = await supabase
-      .from('bookings')
-      .select('booking_id')
-      .eq('booking_status', 'checked_in')
-      .eq('is_deleted', false)
-      .lte('check_out_date', today)
-
-    if (toCheckOut && toCheckOut.length > 0) {
-      await supabase
-        .from('bookings')
-        .update({ booking_status: 'checked_out' })
-        .in('booking_id', toCheckOut.map((b: any) => b.booking_id))
-    }
-
-    // C) checked_out → checked_in  (manual correction: guest still mid-stay)
-    const { data: wronglyOut } = await supabase
-      .from('bookings')
-      .select('booking_id')
-      .eq('booking_status', 'checked_out')
-      .eq('is_deleted', false)
-      .lte('check_in_date', today)
-      .gt('check_out_date', today)
-
-    if (wronglyOut && wronglyOut.length > 0) {
-      await supabase
-        .from('bookings')
-        .update({ booking_status: 'checked_in' })
-        .in('booking_id', wronglyOut.map((b: any) => b.booking_id))
-    }
-
-    // D) confirmed → checked_out  (both dates passed, never checked in)
-    const { data: missedStay } = await supabase
-      .from('bookings')
-      .select('booking_id')
-      .eq('booking_status', 'confirmed')
-      .eq('is_deleted', false)
-      .lt('check_out_date', today)
-
-    if (missedStay && missedStay.length > 0) {
-      await supabase
-        .from('bookings')
-        .update({ booking_status: 'checked_out' })
-        .in('booking_id', missedStay.map((b: any) => b.booking_id))
-    }
-
-    // ── STEP 2: Reconcile ALL room statuses from scratch ──────────────────
-    const { data: activeBookingRooms } = await supabase
-      .from('bookings')
-      .select('booking_rooms(room_id)')
-      .eq('booking_status', 'checked_in')
-      .eq('is_deleted', false)
-
-    const occupiedRoomIds: number[] = (activeBookingRooms ?? []).flatMap(
-      (b: any) => (b.booking_rooms ?? []).map((br: any) => br.room_id)
-    )
-    const occupiedSet = new Set(occupiedRoomIds)
-
-    const { data: allRooms } = await supabase
-      .from('rooms')
-      .select('room_id, status')
-      .eq('is_deleted', false)
-
-    if (!allRooms) return
-
-    const shouldBeOccupied = allRooms
-      .filter((r: any) => occupiedSet.has(r.room_id) && r.status !== 'occupied')
-      .map((r: any) => r.room_id)
-
-    const shouldBeAvailable = allRooms
-      .filter((r: any) => !occupiedSet.has(r.room_id) && r.status === 'occupied')
-      .map((r: any) => r.room_id)
-
-    await Promise.all([
-      shouldBeOccupied.length > 0
-        ? supabase.from('rooms').update({ status: 'occupied' }).in('room_id', shouldBeOccupied)
-        : Promise.resolve(),
-      shouldBeAvailable.length > 0
-        ? supabase.from('rooms').update({ status: 'available' }).in('room_id', shouldBeAvailable)
-        : Promise.resolve(),
-    ])
-
-  } catch (err) {
-    console.error('autoTransitionBookings error:', err)
-  }
-}
-
 // ── useBookings ────────────────────────────────────────────────────────────
 export function useBookings(filters: BookingFilters) {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading]   = useState(true)
   const [total, setTotal]       = useState(0)
 
   const fetchBookings = useCallback(async () => {
+    if (branchLoading || selectedBranchId === null) return
     setLoading(true)
     try {
       const supabase = createClient()
@@ -269,11 +160,14 @@ export function useBookings(filters: BookingFilters) {
         .eq('is_deleted', false)
         .order('booking_id', { ascending: false })
 
+      if (selectedHotelId !== null) {
+        query = query.eq('hotel_id', selectedHotelId)
+      } else if (filters.hotel_id && filters.hotel_id !== 'all') {
+        query = query.eq('hotel_id', parseInt(filters.hotel_id))
+      }
+
       if (filters.status && filters.status !== 'all') {
         query = query.eq('booking_status', filters.status)
-      }
-      if (filters.hotel_id && filters.hotel_id !== 'all') {
-        query = query.eq('hotel_id', parseInt(filters.hotel_id))
       }
       if (filters.date_from) {
         query = query.gte('check_in_date', filters.date_from)
@@ -347,17 +241,19 @@ export function useBookings(filters: BookingFilters) {
     } finally {
       setLoading(false)
     }
-  }, [filters])
+  }, [branchLoading, filters, selectedBranchId, selectedHotelId])
 
   useEffect(() => {
+    if (branchLoading || selectedBranchId === null) return
     autoTransitionBookings().then(() => fetchBookings())
-  }, [fetchBookings])
+  }, [branchLoading, fetchBookings, selectedBranchId])
 
   return { bookings, loading, total, refetch: fetchBookings }
 }
 
 // ── useBooking (single) ────────────────────────────────────────────────────
 export function useBooking(id: number) {
+  const { selectedBranchId, selectedHotelId } = useAdminBranch()
   const [booking, setBooking] = useState<Booking | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -367,7 +263,7 @@ export function useBooking(id: number) {
 
       try {
         const supabase = createClient()
-        const { data, error } = await supabase
+        let query = supabase
           .from('bookings')
           .select(`
             booking_id,
@@ -434,7 +330,8 @@ export function useBooking(id: number) {
           `)
           .eq('booking_id', id)
           .eq('is_deleted', false)
-          .single()
+        if (selectedHotelId !== null) query = query.eq('hotel_id', selectedHotelId)
+        const { data, error } = await query.single()
 
         if (error) throw error
 
@@ -484,8 +381,8 @@ export function useBooking(id: number) {
       }
     }
 
-    if (id) fetchBooking()
-  }, [id])
+    if (id && selectedBranchId !== null) fetchBooking()
+  }, [id, selectedBranchId, selectedHotelId])
 
   return { booking, loading }
 }

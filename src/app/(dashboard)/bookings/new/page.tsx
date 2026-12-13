@@ -8,6 +8,8 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { formatCurrency } from '@/lib/utils/formatters'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
 
 function localTodayYMD(): string {
   const d = new Date()
@@ -66,6 +68,7 @@ const FALLBACK_CHANNELS: ChannelRow[] = [
 
 export default function NewBookingPage() {
   const router = useRouter()
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [loading, setLoading] = useState(false)
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [hotels, setHotels] = useState<HotelRow[]>([])
@@ -75,7 +78,7 @@ export default function NewBookingPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
 
   const [form, setForm] = useState({
-    hotel_id:            '1',
+    hotel_id:            '',
     guest_email:         '',
     guest_phone:         '',
     guest_first_name:    '',
@@ -165,13 +168,16 @@ export default function NewBookingPage() {
 
   // Load hotels
   useEffect(() => {
+    if (branchLoading || selectedBranchId === null) return
     const loadHotels = async () => {
       const supabase = createClient()
-      const { data, error } = await supabase
+      let hotelQuery = supabase
         .from('hotels')
         .select('hotel_id, hotel_name, city')
         .eq('is_deleted', false)
         .order('hotel_id')
+      if (selectedHotelId !== null) hotelQuery = hotelQuery.eq('hotel_id', selectedHotelId)
+      const { data, error } = await hotelQuery
 
       if (error) {
         console.error('[NewBooking] hotels load error:', error)
@@ -188,8 +194,7 @@ export default function NewBookingPage() {
       setCatalogLoading(false)
     }
     loadHotels()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [branchLoading, selectedBranchId, selectedHotelId])
 
   // Load room types + rate plans for selected hotel
   const loadPropertyCatalog = useCallback(async (hotelId: number) => {
@@ -486,22 +491,18 @@ export default function NewBookingPage() {
   return (
     <div className="space-y-6 pb-8 max-w-3xl mx-auto">
 
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-4"
-      >
-        <Link
-          href="/bookings"
-          className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">New Booking</h1>
-          <p className="text-slate-500 mt-0.5">Create a new reservation — room charges from database rates</p>
-        </div>
-      </motion.div>
+      <PageHeader
+        title="New Booking"
+        description="Create a reservation using current room rates"
+        actions={
+          <Link
+            href="/bookings"
+            className="inline-flex items-center gap-2 rounded-lg border border-warm-200 bg-white px-3 py-2 text-sm font-medium text-warm-700 hover:bg-warm-50"
+          >
+            <ArrowLeft className="h-4 w-4" /> Bookings
+          </Link>
+        }
+      />
 
       <motion.form
         initial={{ opacity: 0, y: 20 }}

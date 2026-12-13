@@ -4,6 +4,8 @@ import { useState } from 'react'
 import BranchWebsite from '@/components/guest-portal/branch/BranchWebsite'
 import BookExperience from '@/components/guest-portal/BookExperience'
 import type { Branch } from '@/lib/constants/branches'
+import type { VenueMenu } from '@/lib/guest-forms/store'
+import type { DiningRestaurant } from '@/types/dining'
 
 type HotelType = {
   hotel_id: number
@@ -15,6 +17,7 @@ type HotelType = {
   address_line1: string
   phone: string
   email: string
+  dining_intro?: string | null
 }
 
 type RoomType = {
@@ -51,6 +54,8 @@ export default function HotelDetailWithBooking({
   allRoomTypes,
   seasonalPricing,
   ratePlans,
+  menus,
+  diningRestaurants,
   userEmail,
   isAuthenticated,
 }: {
@@ -62,6 +67,8 @@ export default function HotelDetailWithBooking({
   allRoomTypes: RoomType[]
   seasonalPricing: SeasonalType[]
   ratePlans: RatePlanType[]
+  menus: VenueMenu[]
+  diningRestaurants: DiningRestaurant[]
   userEmail: string | null
   isAuthenticated: boolean
 }) {
@@ -74,6 +81,9 @@ export default function HotelDetailWithBooking({
         hotelId={hotel?.hotel_id}
         hotels={hotels}
         roomTypes={roomTypes}
+        menus={menus}
+        diningRestaurants={diningRestaurants}
+        diningIntro={hotel?.dining_intro}
         onBookRoom={(id) => setOpenRoomTypeId(id)}
       />
       <BookExperience

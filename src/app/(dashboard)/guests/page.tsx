@@ -7,7 +7,12 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { vipColors } from '@/lib/constants/colors'
 import { cn } from '@/lib/utils/cn'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import ErrorState from '@/components/shared/ErrorState'
+import PageHeader from '@/components/shared/PageHeader'
+import FilterBar from '@/components/shared/FilterBar'
+import EmptyState from '@/components/shared/EmptyState'
+import LoadingSkeleton from '@/components/shared/LoadingSkeleton'
 
 interface Guest {
   guest_id: number
@@ -22,22 +27,49 @@ interface Guest {
 }
 
 export default function GuestsPage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [guests, setGuests] = useState<Guest[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    const fetchGuests = async () => {
+    if (branchLoading || selectedBranchId === null) return
+    let active = true
+    async function fetchGuests() {
+      setLoading(true)
+      setError(null)
       const supabase = createClient()
-      const { data } = await supabase
-        .from('guests')
-        .select('guest_id, first_name, last_name, email, phone, nationality, city, country, vip_status')
-        .order('guest_id')
-      setGuests(data ?? [])
-      setLoading(false)
+      try {
+        let bookingsQuery = supabase
+          .from('bookings')
+          .select('guest_id')
+          .eq('is_deleted', false)
+        if (selectedHotelId !== null) bookingsQuery = bookingsQuery.eq('hotel_id', selectedHotelId)
+        const { data: bookingRows, error: bookingError } = await bookingsQuery
+        if (bookingError) throw bookingError
+        const guestIds = [...new Set((bookingRows ?? []).map((booking) => booking.guest_id))]
+        if (guestIds.length === 0) {
+          if (active) setGuests([])
+          return
+        }
+        const { data, error: guestError } = await supabase
+          .from('guests')
+          .select('guest_id, first_name, last_name, email, phone, nationality, city, country, vip_status')
+          .in('guest_id', guestIds)
+          .order('guest_id')
+        if (guestError) throw guestError
+        if (active) setGuests(data ?? [])
+      } catch (fetchError) {
+        console.error('Guests page query failed:', fetchError)
+        if (active) setError('Guests could not be loaded.')
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-    fetchGuests()
-  }, [])
+    void fetchGuests()
+    return () => { active = false }
+  }, [branchLoading, selectedBranchId, selectedHotelId])
 
   const filtered = guests.filter(g => {
     const s = search.toLowerCase()
@@ -50,47 +82,33 @@ export default function GuestsPage() {
   })
 
   return (
-    <div className="space-y-6 pb-8">
-
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-start justify-between gap-4"
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <PagePurposeAvatar variant="guests" size={44} className="shrink-0 mt-0.5" />
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Guests</h1>
-            <p className="text-slate-500 mt-0.5">
-              All registered guests across properties
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-azure-50 border border-azure-100">
-          <Users className="w-4 h-4 text-azure-600" />
-          <span className="text-sm font-semibold text-azure-700">
+    <div className="space-y-4 pb-8">
+      <PageHeader
+        title="Guests"
+        description="Guests with reservations at the active branch scope"
+        actions={
+          <div className="inline-flex items-center gap-2 rounded-lg border border-warm-200 bg-white px-3 py-2 text-sm font-medium text-warm-700">
+            <Users className="h-4 w-4 text-primary" />
             {guests.length} guests
-          </span>
-        </div>
-      </motion.div>
+          </div>
+        }
+      />
 
       {/* Search */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.1 }}
-        className="relative"
-      >
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Search by name, email or phone..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-azure-500 focus:border-transparent shadow-sm transition-all"
-        />
-      </motion.div>
+      <FilterBar>
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-warm-400" />
+          <input
+            type="text"
+            placeholder="Search by name, email or phone..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="w-full rounded-lg border border-warm-200 bg-white py-2 pl-9 pr-3 text-sm text-warm-800 placeholder:text-warm-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+        </div>
+      </FilterBar>
+
+      {error && <ErrorState message={error} />}
 
       {/* VIP Filter Tabs */}
       <motion.div
@@ -111,10 +129,10 @@ export default function GuestsPage() {
 
       {/* Guest Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {[1, 2, 3, 4, 5, 6].map(i => (
-            <div key={i} className="h-40 bg-white rounded-2xl border border-slate-100 animate-pulse" />
-          ))}
+        <LoadingSkeleton rows={3} />
+      ) : filtered.length === 0 ? (
+        <div className="rounded-xl border border-warm-200 bg-white">
+          <EmptyState title="No guests found" description="Try a different search or branch." icon={Users} />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

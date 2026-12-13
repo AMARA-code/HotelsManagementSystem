@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Plus, RefreshCw } from 'lucide-react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -9,7 +9,8 @@ import MaintenanceStats from '@/components/maintenance/MaintenanceStats'
 import MaintenanceTable from '@/components/maintenance/MaintenanceTable'
 import MaintenanceRequestModal from '@/components/maintenance/MaintenanceRequestModal'
 import MaintenanceDetailDrawer from '@/components/maintenance/MaintenanceDetailDrawer'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
 
 interface MaintenanceRequest {
   request_id: number
@@ -40,12 +41,14 @@ const supabase = createBrowserClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 )
 
-async function loadRequests(): Promise<MaintenanceRequest[]> {
-  const { data: raw, error } = await supabase
+async function loadRequests(hotelId: number | null): Promise<MaintenanceRequest[]> {
+  let query = supabase
     .from('maintenance_requests')
     .select('request_id,hotel_id,room_id,reported_by,assigned_to,request_type,priority,status,title,description,estimated_cost,actual_cost,started_at,completed_at,resolution_notes,created_at,updated_at')
     .eq('is_deleted', false)
     .order('created_at', { ascending: false })
+  if (hotelId !== null) query = query.eq('hotel_id', hotelId)
+  const { data: raw, error } = await query
 
   if (error) throw new Error(error.message)
   if (!raw || raw.length === 0) return []
@@ -80,6 +83,7 @@ async function loadRequests(): Promise<MaintenanceRequest[]> {
 }
 
 export default function MaintenancePage() {
+  const { selectedBranchId, selectedHotelId, loading: branchLoading } = useAdminBranch()
   const [requests, setRequests]               = useState<MaintenanceRequest[]>([])
   const [loading, setLoading]                 = useState(true)
   const [refreshing, setRefreshing]           = useState(false)
@@ -88,10 +92,11 @@ export default function MaintenancePage() {
   const [editData, setEditData]               = useState<MaintenanceRequest | null>(null)
   const [selectedRequest, setSelectedRequest] = useState<MaintenanceRequest | null>(null)
 
-  const fetchData = async (showRefreshing = false) => {
+  const fetchData = useCallback(async (showRefreshing = false) => {
+    if (branchLoading || selectedBranchId === null) return
     if (showRefreshing) setRefreshing(true)
     try {
-      const data = await loadRequests()
+      const data = await loadRequests(selectedHotelId)
       setRequests(data)
     } catch (err: any) {
       toast.error('Failed to load: ' + err.message)
@@ -99,9 +104,9 @@ export default function MaintenancePage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }
+  }, [branchLoading, selectedBranchId, selectedHotelId])
 
-  useEffect(() => { fetchData() }, [])
+  useEffect(() => { void fetchData() }, [fetchData])
 
   const handleEdit = (r: MaintenanceRequest) => {
     setEditData(r); setDrawerOpen(false); setModalOpen(true)
@@ -150,31 +155,15 @@ export default function MaintenancePage() {
   }
 
   return (
-    <div className="w-full min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-50/80 overflow-x-hidden">
-      <div className="w-full p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4">
+    <div className="w-full min-h-screen overflow-x-hidden">
+      <div className="w-full space-y-3 p-3 sm:space-y-4 sm:p-4 lg:p-6">
 
         {/* ── Page Header ──────────────────────────────────────────────── */}
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="flex items-center justify-between gap-2 w-full"
-        >
-          {/* Left: icon + title */}
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <PagePurposeAvatar variant="maintenance" size={44} className="shrink-0" />
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg lg:text-xl font-bold text-slate-900 font-display leading-tight truncate">
-                Maintenance
-              </h1>
-              <p className="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">
-                Track and manage all property maintenance requests
-              </p>
-            </div>
-          </div>
-
-          {/* Right: action buttons — always on same row, never wrap */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <PageHeader
+          title="Maintenance"
+          description="Track and manage property maintenance requests"
+          actions={
+            <div className="flex items-center gap-1.5 sm:gap-2">
             <motion.button
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
@@ -190,13 +179,14 @@ export default function MaintenancePage() {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => { setEditData(null); setModalOpen(true) }}
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-blue-500 to-violet-500 text-white text-[11px] sm:text-sm font-semibold shadow-azure hover:shadow-lg transition-all whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl gradient-azure text-white text-[11px] sm:text-sm font-semibold shadow-azure hover:shadow-lg transition-all whitespace-nowrap"
             >
               <Plus className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
               <span>New Request</span>
             </motion.button>
-          </div>
-        </motion.div>
+            </div>
+          }
+        />
 
         {/* ── Stats Cards ──────────────────────────────────────────────── */}
         <motion.div

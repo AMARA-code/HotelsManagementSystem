@@ -14,7 +14,8 @@ import {
   ArrowUpRight, ArrowDownRight, Globe, Target,
   X, Check, CheckCircle2
 } from 'lucide-react'
-import { PagePurposeAvatar } from '@/components/layout/PagePurposeAvatar'
+import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
+import PageHeader from '@/components/shared/PageHeader'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface RevenueSummary {
@@ -45,6 +46,7 @@ interface ReviewStat {
 interface LoyaltyStat {
   tier_name: string; guest_count: number; avg_points: string; total_lifetime_points: number
 }
+type PeriodMode = 'monthly' | 'yearly'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const HOTELS = ['Grand Azure Karachi', 'Grand Azure Lahore', 'Grand Azure Islamabad']
@@ -52,6 +54,9 @@ const MONTHS = ['2026-01','2026-02','2026-03','2026-04','2026-05']
 const MONTHS_SHORT: Record<string,string> = {
   '2026-01':'Jan','2026-02':'Feb','2026-03':'Mar','2026-04':'Apr','2026-05':'May'
 }
+const YEARS = [...new Set(MONTHS.map(month => month.slice(0, 4)))]
+const formatPeriod = (period: string, mode: PeriodMode) =>
+  mode === 'monthly' ? `${MONTHS_SHORT[period]} ${period.slice(0, 4)}` : period
 const HOTEL_COLORS: Record<string,string> = {
   'Grand Azure Karachi':'#0e8ee6',
   'Grand Azure Lahore':'#8b5cf6',
@@ -133,20 +138,30 @@ const shortHotelName = (name: string) =>
   name.replace('Grand Azure ', '').replace('Azure Boutique ', 'Boutique ')
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
-function downloadCSV(type: string, filteredRevenue: RevenueSummary[], filteredBookings: BookingStat[]) {
+function downloadCSV(
+  type: string,
+  filteredRevenue: RevenueSummary[],
+  filteredBookings: BookingStat[],
+  periodMode: PeriodMode
+) {
   let csv = '\uFEFF'
   let filename = ''
 
   if (type === 'revenue' || type === 'all') {
     csv += 'REVENUE SUMMARY\r\n'
-    csv += 'Hotel,Month,Bookings,Room Nights,Gross Revenue (PKR),Tax (PKR),Net Revenue (PKR),ADR (PKR),RevPAR (PKR),Unique Guests\r\n'
+    csv += `Hotel,${periodMode === 'monthly' ? 'Month' : 'Year'},Bookings,Room Nights,Gross Revenue (PKR),Tax (PKR),Net Revenue (PKR),ADR (PKR),RevPAR (PKR),${periodMode === 'monthly' ? 'Unique Guests' : 'Guest-Month Totals'}\r\n`
     filteredRevenue.forEach(r => {
-      csv += `"${r.hotel_name}","${MONTHS_SHORT[r.month_year]}",${r.bookings},${r.room_nights},${r.gross_revenue},${r.tax_collected},${r.net_revenue},${parseFloat(r.adr).toFixed(0)},${parseFloat(r.revpar_approx).toFixed(0)},${r.unique_guests}\r\n`
+      csv += `"${r.hotel_name}","${formatPeriod(r.month_year, periodMode)}",${r.bookings},${r.room_nights},${r.gross_revenue},${r.tax_collected},${r.net_revenue},${parseFloat(r.adr).toFixed(0)},${parseFloat(r.revpar_approx).toFixed(0)},${r.unique_guests}\r\n`
     })
     csv += '\r\n'
   }
   if (type === 'bookings' || type === 'all') {
-    csv += 'BOOKING STATISTICS\r\n'
+    csv += `BOOKING VOLUME BY ${periodMode === 'monthly' ? 'MONTH' : 'YEAR'}\r\n`
+    csv += `Hotel,${periodMode === 'monthly' ? 'Month' : 'Year'},Bookings,Room Nights,Net Revenue (PKR)\r\n`
+    filteredRevenue.forEach(r => {
+      csv += `"${r.hotel_name}","${formatPeriod(r.month_year, periodMode)}",${r.bookings},${r.room_nights},${r.net_revenue}\r\n`
+    })
+    csv += '\r\nALL-TIME BOOKING STATUS\r\n'
     csv += 'Hotel,Total Bookings,Confirmed,Checked In,Checked Out,Cancelled,Avg Stay (Nights),Total Value (PKR)\r\n'
     filteredBookings.forEach(b => {
       csv += `"${b.hotel_name}",${b.total_bookings},${b.confirmed},${b.checked_in},${b.checked_out},${b.cancelled},${b.avg_stay_nights},${b.total_booking_value}\r\n`
@@ -275,16 +290,22 @@ function Toast({ message, show }: { message: string; show: boolean }) {
 }
 
 // ─── Filter Drawer ────────────────────────────────────────────────────────────
-function FilterDrawer({ open, onClose, selHotels, setSelHotels, selMonths, setSelMonths, onApply }: {
+function FilterDrawer({
+  open, onClose, selHotels, setSelHotels, selPeriods, setSelPeriods,
+  availableHotels, availablePeriods, periodMode, onApply,
+}: {
   open: boolean; onClose: () => void
   selHotels: string[]; setSelHotels: (v:string[]) => void
-  selMonths: string[]; setSelMonths: (v:string[]) => void
+  selPeriods: string[]; setSelPeriods: (v:string[]) => void
+  availableHotels: string[]
+  availablePeriods: string[]
+  periodMode: PeriodMode
   onApply: () => void
 }) {
   const toggleHotel = (h: string) =>
     setSelHotels(selHotels.includes(h) ? selHotels.filter(x=>x!==h) : [...selHotels,h])
-  const toggleMonth = (m: string) =>
-    setSelMonths(selMonths.includes(m) ? selMonths.filter(x=>x!==m) : [...selMonths,m])
+  const togglePeriod = (period: string) =>
+    setSelPeriods(selPeriods.includes(period) ? selPeriods.filter(x=>x!==period) : [...selPeriods,period])
 
   return (
     <AnimatePresence>
@@ -318,13 +339,13 @@ function FilterDrawer({ open, onClose, selHotels, setSelHotels, selMonths, setSe
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">Properties</p>
                   <div className="flex gap-2">
-                    <button onClick={()=>setSelHotels([...HOTELS])} className="text-[10px] font-semibold text-azure-600 hover:underline">All</button>
+                    <button onClick={()=>setSelHotels([...availableHotels])} className="text-[10px] font-semibold text-azure-600 hover:underline">All</button>
                     <span className="text-slate-300">·</span>
                     <button onClick={()=>setSelHotels([])} className="text-[10px] font-semibold text-slate-400 hover:underline">None</button>
                   </div>
                 </div>
                 <div className="space-y-2">
-                  {HOTELS.map(h => (
+                  {availableHotels.map(h => (
                     <button key={h} onClick={()=>toggleHotel(h)}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-all text-left ${
                         selHotels.includes(h) ? 'border-azure-200 bg-azure-50' : 'border-slate-100 bg-slate-50/70 hover:border-slate-200 hover:bg-slate-50'
@@ -344,40 +365,42 @@ function FilterDrawer({ open, onClose, selHotels, setSelHotels, selMonths, setSe
 
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">Months</p>
+                  <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    {periodMode === 'monthly' ? 'Months' : 'Years'}
+                  </p>
                   <div className="flex gap-2">
-                    <button onClick={()=>setSelMonths([...MONTHS])} className="text-[10px] font-semibold text-azure-600 hover:underline">All</button>
+                    <button onClick={()=>setSelPeriods([...availablePeriods])} className="text-[10px] font-semibold text-azure-600 hover:underline">All</button>
                     <span className="text-slate-300">·</span>
-                    <button onClick={()=>setSelMonths([])} className="text-[10px] font-semibold text-slate-400 hover:underline">None</button>
+                    <button onClick={()=>setSelPeriods([])} className="text-[10px] font-semibold text-slate-400 hover:underline">None</button>
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {MONTHS.map(m => (
-                    <button key={m} onClick={()=>toggleMonth(m)}
+                  {availablePeriods.map(period => (
+                    <button key={period} onClick={()=>togglePeriod(period)}
                       className={`py-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                        selMonths.includes(m) ? 'border-azure-300 bg-azure-50 text-azure-700' : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
+                        selPeriods.includes(period) ? 'border-azure-300 bg-azure-50 text-azure-700' : 'border-slate-100 bg-slate-50 text-slate-500 hover:border-slate-200'
                       }`}>
-                      {MONTHS_SHORT[m]}
+                      {periodMode === 'monthly' ? MONTHS_SHORT[period] : period}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className={`p-3.5 rounded-xl border transition-all ${
-                selHotels.length===HOTELS.length && selMonths.length===MONTHS.length
+                selHotels.length===availableHotels.length && selPeriods.length===availablePeriods.length
                   ? 'bg-slate-50 border-slate-100' : 'bg-amber-50 border-amber-100'
               }`}>
                 <p className="text-xs font-bold text-slate-700 mb-1">
-                  {selHotels.length===HOTELS.length && selMonths.length===MONTHS.length ? '✅ Showing all data' : '⚠️ Filtered view'}
+                  {selHotels.length===availableHotels.length && selPeriods.length===availablePeriods.length ? 'Showing all data' : 'Filtered view'}
                 </p>
                 <p className="text-[10px] text-slate-500">
-                  {selHotels.length} of {HOTELS.length} hotels · {selMonths.length} of {MONTHS.length} months selected
+                  {selHotels.length} of {availableHotels.length} hotels · {selPeriods.length} of {availablePeriods.length} {periodMode === 'monthly' ? 'months' : 'years'} selected
                 </p>
               </div>
             </div>
 
             <div className="p-5 border-t border-slate-100 flex gap-2.5">
-              <button onClick={()=>{setSelHotels([...HOTELS]);setSelMonths([...MONTHS])}}
+              <button onClick={()=>{setSelHotels([...availableHotels]);setSelPeriods([...availablePeriods])}}
                 className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors">
                 Reset
               </button>
@@ -466,16 +489,33 @@ function ExportModal({ open, onClose, onExport }: {
 // MAIN PAGE
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function AnalyticsPage() {
+  const { hotels, selectedHotelId } = useAdminBranch()
   const [activeTab, setActiveTab]           = useState<'overview'|'revenue'|'occupancy'|'guests'|'reviews'>('overview')
+  const [periodMode, setPeriodMode]         = useState<PeriodMode>('monthly')
   const [loading, setLoading]               = useState(false)
   const [filterOpen, setFilterOpen]         = useState(false)
   const [exportOpen, setExportOpen]         = useState(false)
   const [selHotels, setSelHotels]           = useState<string[]>([...HOTELS])
-  const [selMonths, setSelMonths]           = useState<string[]>([...MONTHS])
+  const [selPeriods, setSelPeriods]         = useState<string[]>([...MONTHS])
   const [appliedHotels, setAppliedHotels]   = useState<string[]>([...HOTELS])
-  const [appliedMonths, setAppliedMonths]   = useState<string[]>([...MONTHS])
+  const [appliedPeriods, setAppliedPeriods] = useState<string[]>([...MONTHS])
   const [toast, setToast]                   = useState({ show:false, message:'' })
   const [refreshKey, setRefreshKey]         = useState(0)
+  const selectedHotel = hotels.find((hotel) => hotel.hotel_id === selectedHotelId)
+  const selectedMockHotel = selectedHotel
+    ? HOTELS.find((name) => {
+        const branchName = `${selectedHotel.hotel_name} ${selectedHotel.city ?? ''}`.toLowerCase()
+        const city = name.split(' ').pop()?.toLowerCase()
+        return Boolean(city && branchName.includes(city))
+      })
+    : null
+  const availableHotels = selectedHotelId === null
+    ? HOTELS
+    : selectedMockHotel ? [selectedMockHotel] : []
+  const availablePeriods = periodMode === 'monthly' ? MONTHS : YEARS
+
+  const visibleSelectedHotels = selectedHotelId === null ? selHotels : availableHotels
+  const visibleAppliedHotels = selectedHotelId === null ? appliedHotels : availableHotels
 
   const showToast = (msg: string) => {
     setToast({ show:true, message:msg })
@@ -484,9 +524,17 @@ export default function AnalyticsPage() {
 
   const handleApply = () => {
     setAppliedHotels([...selHotels])
-    setAppliedMonths([...selMonths])
+    setAppliedPeriods([...selPeriods])
     setFilterOpen(false)
-    showToast(`Filters applied — ${selHotels.length} hotels · ${selMonths.length} months`)
+    showToast(`Filters applied — ${selHotels.length} hotels · ${selPeriods.length} ${periodMode === 'monthly' ? 'months' : 'years'}`)
+  }
+
+  const handlePeriodModeChange = (mode: PeriodMode) => {
+    if (mode === periodMode) return
+    const nextPeriods = mode === 'monthly' ? MONTHS : YEARS
+    setPeriodMode(mode)
+    setSelPeriods([...nextPeriods])
+    setAppliedPeriods([...nextPeriods])
   }
 
   const handleRefresh = () => {
@@ -495,7 +543,7 @@ export default function AnalyticsPage() {
   }
 
   const handleExport = (type: string) => {
-    downloadCSV(type, filteredRevenue, filteredBookings)
+    downloadCSV(type, filteredRevenue, filteredBookings, periodMode)
     const labels: Record<string,string> = {
       revenue:'Revenue Summary', bookings:'Booking Statistics', occupancy:'Occupancy Report',
       roomperf:'Room Performance', reviews:'Reviews & Ratings', loyalty:'Loyalty Program', all:'All Reports',
@@ -504,39 +552,78 @@ export default function AnalyticsPage() {
   }
 
   const clearFilters = () => {
-    setSelHotels([...HOTELS]); setSelMonths([...MONTHS])
-    setAppliedHotels([...HOTELS]); setAppliedMonths([...MONTHS])
+    setSelHotels([...availableHotels]); setSelPeriods([...availablePeriods])
+    setAppliedHotels([...availableHotels]); setAppliedPeriods([...availablePeriods])
     showToast('All filters cleared')
   }
 
   // ── Derived/filtered data ──
-  const filteredRevenue   = ALL_REVENUE.filter(r => appliedHotels.includes(r.hotel_name) && appliedMonths.includes(r.month_year))
-  const filteredBookings  = ALL_BOOKINGS.filter(b => appliedHotels.includes(b.hotel_name))
-  const filteredOccupancy = ALL_OCCUPANCY.filter(h => appliedHotels.includes(h.hotel_name))
-  const filteredReviews   = ALL_REVIEWS.filter(r => appliedHotels.includes(r.hotel_name))
+  const periodRevenue = ALL_REVENUE.filter(r =>
+    visibleAppliedHotels.includes(r.hotel_name)
+    && appliedPeriods.includes(periodMode === 'monthly' ? r.month_year : r.month_year.slice(0, 4))
+  )
+  const filteredRevenue = periodMode === 'monthly'
+    ? periodRevenue
+    : Object.values(periodRevenue.reduce<Record<string, RevenueSummary>>((annual, row) => {
+        const year = row.month_year.slice(0, 4)
+        const key = `${row.hotel_id}-${year}`
+        const current = annual[key]
+        if (!current) {
+          annual[key] = { ...row, month_year: year }
+          return annual
+        }
+
+        const grossRevenue = parseFloat(current.gross_revenue) + parseFloat(row.gross_revenue)
+        const roomNights = current.room_nights + row.room_nights
+        annual[key] = {
+          ...current,
+          month_year: year,
+          bookings: current.bookings + row.bookings,
+          room_nights: roomNights,
+          gross_revenue: String(grossRevenue),
+          tax_collected: String(parseFloat(current.tax_collected) + parseFloat(row.tax_collected)),
+          net_revenue: String(parseFloat(current.net_revenue) + parseFloat(row.net_revenue)),
+          adr: roomNights > 0 ? (grossRevenue / roomNights).toFixed(2) : '0',
+          revpar_approx: ((parseFloat(current.revpar_approx) + parseFloat(row.revpar_approx)) / 2).toFixed(2),
+          unique_guests: current.unique_guests + row.unique_guests,
+        }
+        return annual
+      }, {})).sort((a, b) => a.hotel_id - b.hotel_id)
+  const filteredBookings  = ALL_BOOKINGS.filter(b => visibleAppliedHotels.includes(b.hotel_name))
+  const filteredOccupancy = ALL_OCCUPANCY.filter(h => visibleAppliedHotels.includes(h.hotel_name))
+  const filteredReviews   = ALL_REVIEWS.filter(r => visibleAppliedHotels.includes(r.hotel_name))
 
   // KPIs
   const totalNetRevenue  = filteredRevenue.reduce((s,r)=>s+parseFloat(r.net_revenue),0)
-  const totalBookings    = filteredBookings.reduce((s,b)=>s+b.total_bookings,0)
+  const totalBookings    = filteredRevenue.reduce((s,r)=>s+r.bookings,0)
   const totalRooms       = filteredOccupancy.reduce((s,h)=>s+h.total_rooms,0)
   const totalOccupied    = filteredOccupancy.reduce((s,h)=>s+h.occupied,0)
   const overallOccupancy = totalRooms>0 ? ((totalOccupied/totalRooms)*100).toFixed(1) : '0.0'
   const avgRating        = filteredReviews.length>0
     ? (filteredReviews.reduce((s,r)=>s+parseFloat(r.avg_overall),0)/filteredReviews.length).toFixed(1) : '—'
 
-  const activeFilterCount = (appliedHotels.length<HOTELS.length?1:0)+(appliedMonths.length<MONTHS.length?1:0)
+  const activeFilterCount = (visibleAppliedHotels.length<availableHotels.length?1:0)+(appliedPeriods.length<availablePeriods.length?1:0)
 
   // Chart data
-  const revenueChartData = appliedMonths.map(m => {
-    const row: Record<string,any> = { month: MONTHS_SHORT[m] }
-    filteredRevenue.filter(r=>r.month_year===m).forEach(r => { row[r.hotel_name] = Math.round(parseFloat(r.net_revenue)) })
+  const revenueChartData = appliedPeriods.map(period => {
+    const row: Record<string,any> = { period: formatPeriod(period, periodMode) }
+    filteredRevenue.filter(r=>r.month_year===period).forEach(r => { row[r.hotel_name] = Math.round(parseFloat(r.net_revenue)) })
     return row
   })
-  const adrChartData = appliedMonths.map(m => {
-    const row: Record<string,any> = { month: MONTHS_SHORT[m] }
-    filteredRevenue.filter(r=>r.month_year===m).forEach(r => { row[r.hotel_name] = Math.round(parseFloat(r.adr)) })
+  const adrChartData = appliedPeriods.map(period => {
+    const row: Record<string,any> = { period: formatPeriod(period, periodMode) }
+    filteredRevenue.filter(r=>r.month_year===period).forEach(r => { row[r.hotel_name] = Math.round(parseFloat(r.adr)) })
     return row
   })
+  const revenueByHotel = visibleAppliedHotels.map(hotelName => {
+    const hotelRevenue = filteredRevenue.filter(row => row.hotel_name === hotelName)
+    return {
+      hotel_name: hotelName,
+      bookings: hotelRevenue.reduce((total, row) => total + row.bookings, 0),
+      roomNights: hotelRevenue.reduce((total, row) => total + row.room_nights, 0),
+      netRevenue: hotelRevenue.reduce((total, row) => total + parseFloat(row.net_revenue), 0),
+    }
+  }).filter(hotel => hotel.bookings > 0)
   const occupancyPieData = filteredOccupancy.map(h=>({ name:h.city, value:h.occupied, color:HOTEL_COLORS[h.hotel_name] }))
   const roomBarData = ROOM_PERF.map(r=>({ name:r.room_type.length>16?r.room_type.slice(0,14)+'…':r.room_type, revenue:Math.round(parseFloat(r.total_revenue)), bookings:r.total_bookings }))
   const loyaltyPieData = LOYALTY_STATS.map(l=>({ name:l.tier_name, value:l.guest_count, color:TIER_COLORS[l.tier_name] }))
@@ -554,32 +641,41 @@ export default function AnalyticsPage() {
   ]
 
   return (
-    <div className="min-h-screen bg-slate-50/60 p-3 sm:p-4 lg:p-6">
+    <div className="min-h-screen p-3 sm:p-4 lg:p-6">
       <Toast message={toast.message} show={toast.show} />
       <FilterDrawer open={filterOpen} onClose={()=>setFilterOpen(false)}
-        selHotels={selHotels} setSelHotels={setSelHotels}
-        selMonths={selMonths} setSelMonths={setSelMonths}
+        selHotels={visibleSelectedHotels} setSelHotels={setSelHotels}
+        selPeriods={selPeriods} setSelPeriods={setSelPeriods}
+        availableHotels={availableHotels}
+        availablePeriods={availablePeriods}
+        periodMode={periodMode}
         onApply={handleApply} />
       <ExportModal open={exportOpen} onClose={()=>setExportOpen(false)} onExport={handleExport} />
 
       {/* ── Header ── */}
       <motion.div key={refreshKey} initial={{opacity:0,y:-16}} animate={{opacity:1,y:0}} transition={{duration:0.45}} className="mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <PagePurposeAvatar variant="analytics" size={40} className="shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold font-display text-gradient-azure leading-tight">
-                Analytics &amp; Reports
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                {appliedHotels.length} propert{appliedHotels.length===1?'y':'ies'} · {appliedMonths.length} month{appliedMonths.length===1?'':'s'} · Jan–May 2026
-              </p>
+        <PageHeader
+          title="Analytics & Reports"
+          description={`${visibleAppliedHotels.length} propert${visibleAppliedHotels.length === 1 ? 'y' : 'ies'} · ${appliedPeriods.length} ${periodMode === 'monthly' ? 'months' : 'years'} selected`}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-card" aria-label="Analytics period">
+              {(['monthly', 'yearly'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={periodMode === mode}
+                  onClick={() => handlePeriodModeChange(mode)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                    periodMode === mode ? 'bg-azure-50 text-azure-700' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
             </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
             {/* Filter */}
-            <button onClick={()=>{setSelHotels(appliedHotels);setSelMonths(appliedMonths);setFilterOpen(true)}}
+            <button onClick={()=>{setSelHotels(appliedHotels);setSelPeriods(appliedPeriods);setFilterOpen(true)}}
               className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-all shadow-card ${
                 activeFilterCount>0 ? 'border-azure-300 bg-azure-50 text-azure-700' : 'border-slate-200 bg-white text-slate-600 hover:border-azure-300 hover:text-azure-600'
               }`}>
@@ -605,22 +701,23 @@ export default function AnalyticsPage() {
               <RefreshCw className={`w-3.5 h-3.5 ${loading?'animate-spin':''}`} />
               <span className="hidden sm:inline">{loading?'Refreshing…':'Refresh'}</span>
             </button>
-          </div>
-        </div>
+            </div>
+          }
+        />
 
         {/* Active filter pills */}
         <AnimatePresence>
           {activeFilterCount>0 && (
             <motion.div initial={{opacity:0,height:0}} animate={{opacity:1,height:'auto'}} exit={{opacity:0,height:0}}
               className="mt-3 flex flex-wrap gap-1.5 items-center">
-              {appliedHotels.length<HOTELS.length && appliedHotels.map(h=>(
+              {visibleAppliedHotels.length<availableHotels.length && visibleAppliedHotels.map(h=>(
                 <span key={h} className="flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-full bg-azure-50 text-azure-700 border border-azure-100">
                   <span className="w-1.5 h-1.5 rounded-full" style={{background:HOTEL_COLORS[h]}} />{shortHotelName(h)}
                 </span>
               ))}
-              {appliedMonths.length<MONTHS.length && appliedMonths.map(m=>(
-                <span key={m} className="flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-100">
-                  📅 {MONTHS_SHORT[m]}
+              {appliedPeriods.length<availablePeriods.length && appliedPeriods.map(period=>(
+                <span key={period} className="flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-100">
+                  <Calendar className="h-3 w-3" /> {formatPeriod(period, periodMode)}
                 </span>
               ))}
               <button onClick={clearFilters}
@@ -650,9 +747,9 @@ export default function AnalyticsPage() {
 
       {/* ── KPI Cards ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <KpiCard title="Total Net Revenue" value={fmtShort(totalNetRevenue)} sub={`${appliedMonths.length} months · ${appliedHotels.length} hotels`}
+        <KpiCard title="Net Revenue" value={fmtShort(totalNetRevenue)} sub={`${appliedPeriods.length} ${periodMode === 'monthly' ? 'months' : 'years'} · ${visibleAppliedHotels.length} hotels`}
           icon={<DollarSign className="w-4 h-4 sm:w-5 sm:h-5 text-white"/>} gradient="gradient-azure" delay={0.05} trend="up" trendVal="+12.4%"/>
-        <KpiCard title="Total Bookings" value={String(totalBookings)} sub="Across selected properties"
+        <KpiCard title="Bookings" value={String(totalBookings)} sub="Within selected period"
           icon={<Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-white"/>} gradient="bg-gradient-to-br from-violet-500 to-violet-600" delay={0.1} trend="up" trendVal="+8.1%"/>
         <KpiCard title="Live Occupancy" value={`${overallOccupancy}%`} sub={`${totalOccupied} of ${totalRooms} rooms`}
           icon={<Bed className="w-4 h-4 sm:w-5 sm:h-5 text-white"/>} gradient="bg-gradient-to-br from-emerald-500 to-emerald-600" delay={0.15} trend="neutral" trendVal="Live"/>
@@ -667,7 +764,7 @@ export default function AnalyticsPage() {
         {activeTab==='overview' && (
           <motion.div key="overview" initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{duration:0.35}} className="space-y-5">
             <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-              <SectionHeader title="Net Revenue by Hotel" sub="Monthly net revenue — filtered view" icon={<TrendingUp className="w-3.5 h-3.5 text-white"/>}/>
+              <SectionHeader title="Net Revenue by Hotel" sub={`${periodMode === 'monthly' ? 'Monthly' : 'Yearly'} net revenue — filtered view`} icon={<TrendingUp className="w-3.5 h-3.5 text-white"/>}/>
               <div className="h-52 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={revenueChartData} margin={{top:4,right:8,left:0,bottom:0}}>
@@ -680,11 +777,11 @@ export default function AnalyticsPage() {
                       ))}
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
-                    <XAxis dataKey="month" tick={{fontSize:11,fill:'#94a3b8'}} axisLine={false} tickLine={false}/>
+                    <XAxis dataKey="period" tick={{fontSize:11,fill:'#94a3b8'}} axisLine={false} tickLine={false}/>
                     <YAxis tick={{fontSize:10,fill:'#94a3b8'}} axisLine={false} tickLine={false} tickFormatter={v=>v>=1000?`${(v/1000).toFixed(0)}K`:v} width={44}/>
                     <Tooltip content={<CustomTooltip/>}/>
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{fontSize:10,paddingTop:8}}/>
-                    {appliedHotels.map(name=>(
+                    {visibleAppliedHotels.map(name=>(
                       <Area key={name} type="monotone" dataKey={name} stroke={HOTEL_COLORS[name]} strokeWidth={2.5}
                         fill={`url(#g${name.replace(/\s/g,'')})`} dot={{r:3,fill:HOTEL_COLORS[name]}} activeDot={{r:5}}/>
                     ))}
@@ -695,7 +792,7 @@ export default function AnalyticsPage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-                <SectionHeader title="Booking Status" sub="By hotel and booking status" icon={<Calendar className="w-3.5 h-3.5 text-white"/>}/>
+                <SectionHeader title="Booking Status" sub="All-time booking status by hotel" icon={<Calendar className="w-3.5 h-3.5 text-white"/>}/>
                 <div className="h-48 sm:h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={bookingStatusData} margin={{top:4,right:4,left:-16,bottom:0}}>
@@ -746,7 +843,7 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-              <SectionHeader title="Room Type Revenue" sub="Total revenue per room category" icon={<Target className="w-3.5 h-3.5 text-white"/>}/>
+              <SectionHeader title="Room Type Revenue" sub="All-time revenue per room category" icon={<Target className="w-3.5 h-3.5 text-white"/>}/>
               <div className="h-52 sm:h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={roomBarData} layout="vertical" margin={{top:4,right:8,left:0,bottom:0}}>
@@ -768,19 +865,18 @@ export default function AnalyticsPage() {
         {activeTab==='revenue' && (
           <motion.div key="revenue" initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-8}} transition={{duration:0.35}} className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {filteredBookings.map((h,i)=>(
+              {revenueByHotel.map((h,i)=>(
                 <motion.div key={h.hotel_name} initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}} transition={{delay:i*0.08}}
                   className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="w-2.5 h-2.5 rounded-full" style={{background:HOTEL_COLORS[h.hotel_name]}}/>
                     <p className="text-xs font-semibold text-slate-700 truncate">{h.hotel_name}</p>
                   </div>
-                  <p className="text-xl font-bold font-display text-slate-800 mb-1">{fmtShort(parseFloat(h.total_booking_value))}</p>
-                  <p className="text-[10px] text-slate-400">{h.total_bookings} bookings · avg {h.avg_stay_nights} nights</p>
-                  <div className="mt-3 pt-3 border-t border-slate-50 grid grid-cols-3 gap-2 text-center">
-                    <div><p className="text-xs font-bold text-emerald-600">{h.checked_in}</p><p className="text-[10px] text-slate-400">In-House</p></div>
-                    <div><p className="text-xs font-bold text-azure-600">{h.confirmed}</p><p className="text-[10px] text-slate-400">Confirmed</p></div>
-                    <div><p className="text-xs font-bold text-rose-500">{h.cancelled}</p><p className="text-[10px] text-slate-400">Cancelled</p></div>
+                  <p className="text-xl font-bold font-display text-slate-800 mb-1">{fmtShort(h.netRevenue)}</p>
+                  <p className="text-[10px] text-slate-400">{h.bookings} bookings · {h.roomNights} room nights</p>
+                  <div className="mt-3 pt-3 border-t border-slate-50">
+                    <p className="text-xs font-semibold text-slate-600">{periodMode === 'monthly' ? 'Selected months' : 'Selected years'}</p>
+                    <p className="text-[10px] text-slate-400">Net revenue for selected period</p>
                   </div>
                 </motion.div>
               ))}
@@ -792,11 +888,11 @@ export default function AnalyticsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={adrChartData} margin={{top:4,right:8,left:0,bottom:0}}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9"/>
-                    <XAxis dataKey="month" tick={{fontSize:11,fill:'#94a3b8'}} axisLine={false} tickLine={false}/>
+                    <XAxis dataKey="period" tick={{fontSize:11,fill:'#94a3b8'}} axisLine={false} tickLine={false}/>
                     <YAxis tick={{fontSize:10,fill:'#94a3b8'}} axisLine={false} tickLine={false} tickFormatter={v=>`${(v/1000).toFixed(0)}K`} width={40}/>
                     <Tooltip content={<CustomTooltip/>}/>
                     <Legend iconType="circle" iconSize={8} wrapperStyle={{fontSize:11}}/>
-                    {appliedHotels.map(name=>(
+                    {visibleAppliedHotels.map(name=>(
                       <Line key={name} type="monotone" dataKey={name} stroke={HOTEL_COLORS[name]} strokeWidth={2.5}
                         dot={{r:4,fill:HOTEL_COLORS[name],strokeWidth:2,stroke:'#fff'}} activeDot={{r:6}}/>
                     ))}
@@ -806,12 +902,12 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-              <SectionHeader title="Monthly Revenue Breakdown" sub="Gross, tax & net revenue by hotel" icon={<Globe className="w-3.5 h-3.5 text-white"/>}/>
+              <SectionHeader title={`${periodMode === 'monthly' ? 'Monthly' : 'Yearly'} Revenue Breakdown`} sub="Gross, tax & net revenue by hotel" icon={<Globe className="w-3.5 h-3.5 text-white"/>}/>
               <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
                 <table className="w-full text-xs min-w-[600px]">
                   <thead>
                     <tr className="border-b border-slate-100">
-                      {['Hotel','Month','Bookings','Rooms','Gross','Tax','Net Revenue','ADR','RevPAR'].map(h=>(
+                      {['Hotel',periodMode === 'monthly' ? 'Month' : 'Year','Bookings','Rooms','Gross','Tax','Net Revenue','ADR','RevPAR'].map(h=>(
                         <th key={h} className="text-left py-2.5 px-2 text-slate-400 font-semibold whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
@@ -826,7 +922,7 @@ export default function AnalyticsPage() {
                             <span className="font-medium text-slate-700 truncate max-w-[80px]">{shortHotelName(r.hotel_name)}</span>
                           </div>
                         </td>
-                        <td className="py-2 px-2 text-slate-500">{MONTHS_SHORT[r.month_year]}</td>
+                        <td className="py-2 px-2 text-slate-500">{formatPeriod(r.month_year, periodMode)}</td>
                         <td className="py-2 px-2 font-semibold text-slate-700">{r.bookings}</td>
                         <td className="py-2 px-2 text-slate-600">{r.room_nights}</td>
                         <td className="py-2 px-2 font-semibold text-slate-800">{fmtShort(parseFloat(r.gross_revenue))}</td>
@@ -892,7 +988,7 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-              <SectionHeader title="Room Type Demand" sub="Revenue & bookings per room category" icon={<Bed className="w-3.5 h-3.5 text-white"/>}/>
+              <SectionHeader title="Room Type Demand" sub="All-time revenue & bookings per room category" icon={<Bed className="w-3.5 h-3.5 text-white"/>}/>
               <div className="space-y-3">
                 {ROOM_PERF.map((r,i)=>{
                   const maxRev=parseFloat(ROOM_PERF[0].total_revenue)
@@ -1032,7 +1128,7 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-premium border border-slate-100 p-4 sm:p-5">
-              <SectionHeader title="Rating Dimensions Comparison" sub="Radar view across all review categories" icon={<Star className="w-3.5 h-3.5 text-white"/>}/>
+              <SectionHeader title="Rating Dimensions Comparison" sub="All-time ratings across review categories" icon={<Star className="w-3.5 h-3.5 text-white"/>}/>
               <div className="h-64 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={RADAR_DATA} margin={{top:8,right:24,left:24,bottom:8}}>

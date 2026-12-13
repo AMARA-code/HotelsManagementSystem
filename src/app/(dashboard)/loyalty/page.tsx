@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
 import LoyaltyClient from "@/components/loyalty/LoyaltyClient";
 
 export const metadata = {
@@ -87,9 +88,38 @@ interface RawTier {
 
 export default async function LoyaltyPage() {
   const supabase = await createClient();
+  const cookieStore = await cookies();
+  const branchPreference = cookieStore.get("grand-azure-admin-branch")?.value;
+  const { data: hotels, error: hotelsError } = await supabase
+    .from("hotels")
+    .select("hotel_id, hotel_name, city")
+    .order("hotel_name");
+  if (hotelsError) throw hotelsError;
+  const requestedHotelId = Number(branchPreference);
+  const selectedHotelId = branchPreference === "all"
+    ? null
+    : hotels?.find((hotel) => hotel.hotel_id === requestedHotelId)?.hotel_id
+      ?? hotels?.find((hotel) =>
+        `${hotel.city ?? ""} ${hotel.hotel_name}`.toLowerCase().includes("islamabad")
+      )?.hotel_id
+      ?? hotels?.[0]?.hotel_id
+      ?? null;
+
+  let branchGuestIds: number[] | null = null;
+  let branchBookingIds: number[] | null = null;
+  if (selectedHotelId !== null) {
+    const { data: branchBookings, error: bookingsError } = await supabase
+      .from("bookings")
+      .select("booking_id, guest_id")
+      .eq("hotel_id", selectedHotelId)
+      .eq("is_deleted", false);
+    if (bookingsError) throw bookingsError;
+    branchGuestIds = [...new Set((branchBookings ?? []).map((booking) => booking.guest_id))];
+    branchBookingIds = (branchBookings ?? []).map((booking) => booking.booking_id);
+  }
 
   // Fetch members with guest info
-  const { data: members } = await supabase
+  const memberQuery = supabase
     .from("loyalty_program")
     .select(
       `
@@ -113,6 +143,12 @@ export default async function LoyaltyPage() {
     `
     )
     .order("total_points", { ascending: false });
+  const { data: members, error: membersError } = branchGuestIds === null
+    ? await memberQuery
+    : branchGuestIds.length
+      ? await memberQuery.in("guest_id", branchGuestIds)
+      : { data: [], error: null };
+  if (membersError) throw membersError;
 
   // Flatten guest fields
   const flatMembers: FlatMember[] = (
@@ -136,7 +172,7 @@ export default async function LoyaltyPage() {
   }));
 
   // Fetch transactions with member + guest join
-  const { data: rawTransactions } = await supabase
+  const transactionQuery = supabase
     .from("loyalty_transactions")
     .select(
       `
@@ -159,6 +195,12 @@ export default async function LoyaltyPage() {
     `
     )
     .order("created_at", { ascending: false });
+  const { data: rawTransactions, error: transactionsError } = branchBookingIds === null
+    ? await transactionQuery
+    : branchBookingIds.length
+      ? await transactionQuery.in("booking_id", branchBookingIds)
+      : { data: [], error: null };
+  if (transactionsError) throw transactionsError;
 
   const flatTransactions: FlatTransaction[] = (
     (rawTransactions ?? []) as unknown as RawTransaction[]
@@ -177,10 +219,11 @@ export default async function LoyaltyPage() {
   }));
 
   // Fetch tiers
-  const { data: tiers } = await supabase
+  const { data: tiers, error: tiersError } = await supabase
     .from("loyalty_tiers")
     .select("*")
     .order("min_points", { ascending: true });
+  if (tiersError) throw tiersError;
 
   // Compute tier counts from flattened members
   const tierCounts = {

@@ -67,6 +67,8 @@
 
 @layer base {
   :root {
+    --page-scale: 0.75;
+
     /* ─── Core semantic tokens ─── */
 
     /*
@@ -119,6 +121,12 @@
     --radius:            0.25rem;
   }
 
+  @media (max-width: 767px) {
+    :root {
+      --page-scale: 0.85;
+    }
+  }
+
   /* ─── Dark mode: keep warm, not cold-slate ─── */
   .dark {
     --background:        24 15% 8%;
@@ -151,6 +159,7 @@
   body {
     background-color: #FFFFFF;
     color: #6B5B53;
+    zoom: var(--page-scale);
     font-size: 16px;
     line-height: 1.7;
     -webkit-font-smoothing: antialiased;
@@ -175,6 +184,9 @@
                 background-color 200ms ease, border-color 200ms ease, color 200ms ease;
   }
   .dashboard-theme button:hover,
+  .dashboard-theme form button:hover {
+    transform: none;
+  }
   form button:hover {
     transform: translateY(-1px);
   }
@@ -312,6 +324,15 @@
     background-size: 96px 56px;
   }
 
+  .welcome-section .section-lead {
+    max-width: 1200px;
+    font-size: clamp(19px, 1.55vw, 24px);
+    line-height: 1.75;
+  }
+  .welcome-section .section-kicker {
+    font-size: clamp(16px, 2vw, 30px);
+  }
+
   .section-title {
     font-family: var(--font-display), "Playfair Display", Georgia, serif;
     font-size: clamp(1.875rem, 1.2rem + 1.6vw, 2.5rem);
@@ -445,16 +466,31 @@
   }
   .reveal.is-pending {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(36px);
   }
   .reveal.is-in {
     opacity: 1;
+    transform: translateY(0);
+    transition: opacity 700ms ease-out, transform 750ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .scroll-reveal {
+    opacity: 1;
     transform: none;
-    transition: opacity 700ms ease-out, transform 700ms ease-out;
+  }
+  .scroll-reveal.scroll-reveal-pending {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  .scroll-reveal.scroll-reveal-in {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 650ms ease-out, transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   @media (prefers-reduced-motion: reduce) {
     .reveal.is-pending,
-    .reveal.is-in {
+    .reveal.is-in,
+    .scroll-reveal.scroll-reveal-pending,
+    .scroll-reveal.scroll-reveal-in {
       opacity: 1 !important;
       transform: none !important;
       transition: none !important;
@@ -476,14 +512,12 @@
    .page-frame rules. Nothing above it needs to be deleted.
    ───────────────────────────────────────────────────────────────────────────── */
 
-/* Page frame: full-width wrapper (so section backgrounds stay full-bleed) with
-   two thin vertical lines drawn 660px either side of the centre, i.e. a 1320px
-   "paper" like the reference. */
-.branch-frame {
+/* Page frame: full-width wrapper with 1500px content boundaries. */
+.page-frame {
   position: relative;
 }
-.branch-frame::before,
-.branch-frame::after {
+.page-frame::before,
+.page-frame::after {
   content: "";
   position: absolute;
   top: 0;
@@ -493,29 +527,156 @@
   pointer-events: none;
   z-index: 2;
 }
-.branch-frame::before { left: calc(50% - 660px); }
-.branch-frame::after  { right: calc(50% - 660px); }
-@media (max-width: 1339px) {
-  .branch-frame::before,
-  .branch-frame::after { display: none; }
+.page-frame::before { left: calc(50% - 750px); }
+.page-frame::after  { right: calc(50% - 750px); }
+@media (max-width: 1499px) {
+  .page-frame::before,
+  .page-frame::after { display: none; }
 }
 
-/* Every section's content column: 1320px wide, with a small inner margin
-   (the reference keeps cards ~18px inside the lines). */
-.branch-frame .page-inner {
+/* Keep section content just inside the page-frame boundaries. */
+.page-frame .page-inner {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1500px;
   margin-inline: auto;
   padding-inline: 1rem;
 }
 @media (min-width: 640px) {
-  .branch-frame .page-inner { padding-inline: 1.25rem; }
+  .page-frame .page-inner { padding-inline: 1rem; }
 }
 
-/* "Welcome to ..." section: soft warm gradient (cream at the top fading to
-   white), like the reference. The arch pattern sits on top at low opacity. */
+/* "Welcome to ..." section: a soft warm gradient with a quiet geometric motif. */
 .welcome-section {
-  background:
+  background-color: #fff;
+  background-image:
+    radial-gradient(ellipse at center, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.64)),
+    repeating-linear-gradient(45deg, transparent 0 96px, rgba(194, 97, 12, 0.07) 96px 124px, transparent 124px 212px),
+    repeating-linear-gradient(-45deg, transparent 0 104px, rgba(90, 58, 46, 0.055) 104px 132px, transparent 132px 220px),
     radial-gradient(ellipse 80% 60% at 50% 0%, #F5E9DA 0%, rgba(245, 233, 218, 0) 70%),
     linear-gradient(to bottom, #FBF5EC 0%, #FDFAF5 55%, #FFFFFF 100%);
+}
+
+.min-h-screen {
+  min-height: calc(100vh / var(--page-scale));
+}
+
+.dashboard-theme {
+  min-height: calc(100vh / var(--page-scale));
+  background: #f7f6f3;
+  color: #292524;
+  font-family: var(--font-sans), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-theme h1,
+.dashboard-theme h2,
+.dashboard-theme h3,
+.dashboard-theme h4,
+.dashboard-theme h5,
+.dashboard-theme h6 {
+  font-family: var(--font-sans), Inter, ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.25;
+}
+
+.dashboard-theme h1:not(.dashboard-page-title) {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.dashboard-theme h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.dashboard-theme h3,
+.dashboard-theme h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.dashboard-theme .dashboard-page-title {
+  color: #5a3a2e;
+  font-family: var(--font-display), "Playfair Display", Georgia, serif;
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.dashboard-theme .dashboard-card {
+  border: 1px solid #e8e4de;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(28 25 23 / 5%), 0 8px 20px -14px rgb(28 25 23 / 18%);
+}
+
+.dashboard-theme .rounded-2xl {
+  border-radius: 12px;
+}
+
+.dashboard-theme .rounded-3xl {
+  border-radius: 14px;
+}
+
+.dashboard-theme table th,
+.dashboard-theme table td {
+  padding: 0.625rem 0.75rem;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.dashboard-theme input:not([type="checkbox"]):not([type="radio"]),
+.dashboard-theme select {
+  min-height: 36px;
+}
+
+.dashboard-theme .dashboard-page-title,
+.dashboard-theme .dashboard-card {
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-theme button:hover {
+  transform: none;
+}
+
+.dashboard-main {
+  min-width: 0;
+  min-height: calc((100vh - 56px) / var(--page-scale));
+  margin-left: 0;
+  background-color: #f7f6f3;
+  transition: margin-left 180ms ease;
+}
+
+@media (min-width: 768px) {
+  .dashboard-main {
+    margin-left: 64px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .dashboard-main {
+    margin-left: var(--admin-sidebar-width, 240px);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .admin-sidebar {
+    width: 64px !important;
+  }
+  .admin-sidebar .nav-label,
+  .admin-sidebar nav section h2,
+  .admin-sidebar > div:last-child,
+  .admin-sidebar > div:first-child > button {
+    display: none;
+  }
+  .admin-sidebar > div:first-child {
+    justify-content: center !important;
+  }
+  .admin-sidebar > div:first-child > a {
+    width: 32px;
+    overflow: hidden;
+  }
 }
