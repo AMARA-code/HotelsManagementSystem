@@ -264,12 +264,6 @@ export default function BookingConfirmationPage() {
             ? 'Confirming your payment, preparing your receipt…'
             : 'Preparing your booking confirmation…'
         }
-        quips={[
-          'Your payment proof is safely on its way to our team.',
-          'Almost there — just verifying the details.',
-          'Good things take time. Great stays take Grand Azure.',
-          'Brewing something wonderful for your arrival…',
-        ]}
       />
     )
   }
