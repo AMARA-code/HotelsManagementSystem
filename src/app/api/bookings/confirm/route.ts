@@ -460,18 +460,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (isPendingStatus) {
-      const { error: updateError } = await supabase
-        .from('bookings')
-        .update({ booking_status: 'confirmed' })
-        .eq('booking_id', bookingId)
-
-      if (updateError) {
-        console.error('[confirm/route] Booking confirmation update failed:', updateError)
-        return NextResponse.json({ error: 'Failed to update booking status' }, { status: 500 })
-      }
-    }
-
     const guest       = booking.guests as any
     const hotel       = booking.hotels as any
     const bookingRooms = booking.booking_rooms as any[]
@@ -662,6 +650,7 @@ export async function POST(request: NextRequest) {
     const { error: markerError } = await supabase
       .from('bookings')
       .update({
+        booking_status: 'confirmed',
         invoice_email_sent_at: new Date().toISOString(),
         invoice_email_claimed_at: null,
       })
