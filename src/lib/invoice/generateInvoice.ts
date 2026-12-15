@@ -1,13 +1,4 @@
-/**
- * src/lib/invoice/generateInvoice.ts
- *
- * Generates a full invoice HTML string that can be:
- *  - Converted to PDF via a headless browser (puppeteer / playwright)
- *  - Sent directly as an HTML email body
- *  - Rendered in an <iframe> for the guest to download/print
- *
- * No external dependencies required beyond what Next.js already has.
- */
+
 
 export interface InvoiceData {
   invoiceNo: string

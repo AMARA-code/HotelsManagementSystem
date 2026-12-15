@@ -291,13 +291,13 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
   const [bookingsResult, invoicesResult, loyaltyResult] = await Promise.all([
     supabase
       .from('bookings')
-      .select('booking_id, confirmation_no, booking_status, check_in_date, check_out_date, total_nights, total_amount, hotels(hotel_name, city)')
+      .select('booking_id, confirmation_no, booking_status, check_in_date, check_out_date, total_nights, total_amount, payment_method, payment_status, jazzcash_transaction_id, hotels(hotel_name, city)')
       .eq('guest_id', guest.guest_id)
       .eq('is_deleted', false)
       .order('check_in_date', { ascending: false }),
     supabase
       .from('invoices')
-      .select('invoice_id, invoice_no, booking_id, hotel_id, guest_id, invoice_date, total_amount, paid_amount, balance_due, payment_method, status, hotels(hotel_name), bookings(check_in_date, check_out_date)')
+      .select('invoice_id, invoice_no, booking_id, hotel_id, guest_id, invoice_date, total_amount, paid_amount, balance_due, payment_method, status, hotels(hotel_name), bookings(check_in_date, check_out_date, payment_status)')
       .eq('guest_id', guest.guest_id)
       .order('invoice_date', { ascending: false }),
     supabase

@@ -26,6 +26,7 @@ export default function BookingDetailPage() {
   const { booking, loading } = useBooking(bookingId)
   const [actionLoading, setActionLoading] = useState(false)
   const [confirmLoading, setConfirmLoading] = useState(false)
+  const [paymentActionLoading, setPaymentActionLoading] = useState(false)
 
   // ── Confirm pending booking + trigger email ────────────────────────────
   const handleConfirmBooking = async () => {
@@ -56,6 +57,32 @@ export default function BookingDetailPage() {
       toast.error('Network error. Please try again.')
     } finally {
       setConfirmLoading(false)
+    }
+  }
+
+  const handleRecordPayment = async (action: 'verify_online' | 'cash_received') => {
+    if (!booking) return
+    setPaymentActionLoading(true)
+    try {
+      const res = await fetch('/api/bookings/record-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId: booking.booking_id, action }),
+      })
+      const result = await res.json()
+      if (!res.ok) {
+        toast.error(result.error ?? 'Could not update payment status')
+        return
+      }
+
+      toast.success(action === 'cash_received'
+        ? 'Cash payment recorded and marked paid'
+        : 'Online payment verified and marked paid')
+      window.location.reload()
+    } catch {
+      toast.error('Network error while updating payment status')
+    } finally {
+      setPaymentActionLoading(false)
     }
   }
 
@@ -102,14 +129,22 @@ export default function BookingDetailPage() {
   // total_amount is already the discounted canonical total (updated by submit-payment)
   const bookingTotal    = Number(booking.total_amount ?? 0)
   const discountAmount  = Number(booking.discount_amount ?? 0)
-  const paidAmount      = Number(booking.advance_payment_amount ?? booking.paid_amount ?? 0)
+  const paymentIsSettled = ['completed', 'verified'].includes(booking.payment_status ?? '')
+  const paidAmount      = paymentIsSettled
+    ? Number(booking.advance_payment_amount ?? booking.paid_amount ?? 0)
+    : 0
   const paidDisplay     = bookingTotal > 0 ? Math.min(paidAmount, bookingTotal) : paidAmount
   const balanceLeft     = Math.max(0, bookingTotal - paidDisplay)
   // Room charges shown to user = total before discount and tax
   // original subtotal (pre-discount) = current total + discount + tax
   const taxAmount       = Number(booking.tax_amount ?? 0)
   const originalSubtotal = bookingTotal - taxAmount + discountAmount // pre-discount room charges
-  const isPaid          = paidDisplay > 0 && balanceLeft === 0
+  const isPendingVerification = booking.payment_status === 'pending_verification'
+  const paymentLabel = paymentIsSettled
+    ? 'Paid'
+    : isPendingVerification
+      ? 'Verification pending'
+      : 'Payment pending'
 
   // Match both legacy 'pending' and current 'pending_approval'
   const isPending =
@@ -329,6 +364,28 @@ export default function BookingDetailPage() {
               <Receipt className="w-5 h-5 text-azure-500" /> Payment Summary
             </h2>
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-slate-500">Payment status</span>
+                <StatusBadge
+                  status={booking.payment_status ?? 'pending'}
+                  entity="payment"
+                  label={paymentLabel}
+                />
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-500">Payment method</span>
+                <span className="font-semibold capitalize text-slate-800">
+                  {booking.payment_method?.replaceAll('_', ' ') ?? 'Not selected'}
+                </span>
+              </div>
+              {booking.payment_method === 'jazzcash' && booking.jazzcash_transaction_id && (
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="shrink-0 text-slate-500">Payment reference</span>
+                  <span className="break-all text-right font-mono font-semibold text-slate-800">
+                    {booking.jazzcash_transaction_id}
+                  </span>
+                </div>
+              )}
 
               {/* Room charges — show pre-discount figure so staff can see the original */}
               <div className="flex justify-between text-sm">
@@ -356,29 +413,42 @@ export default function BookingDetailPage() {
                 <span className="font-bold text-xl text-slate-900">{formatCurrency(bookingTotal)}</span>
               </div>
 
-              {/* Collected & balance — only shown when a payment was made */}
-              {paidDisplay > 0 && (
-                <>
-                  <div className="flex justify-between text-sm pt-2">
-                    <span className="text-slate-500">Collected</span>
-                    <span className="font-semibold text-emerald-700">{formatCurrency(paidDisplay)}</span>
-                  </div>
-
-                  {/* Balance due — hidden when fully settled */}
-                  {balanceLeft > 0 ? (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-slate-500">Balance due</span>
-                      <span className="font-semibold text-amber-700">{formatCurrency(balanceLeft)}</span>
-                    </div>
-                  ) : (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-slate-500">Balance due</span>
-                      <span className="font-semibold text-emerald-600">PKR 0 — Settled ✓</span>
-                    </div>
-                  )}
-                </>
-              )}
+              <div className="flex justify-between text-sm pt-2">
+                <span className="text-slate-500">Collected</span>
+                <span className="font-semibold text-emerald-700">{formatCurrency(paidDisplay)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-500">Balance due</span>
+                <span className={`font-semibold ${balanceLeft > 0 ? 'text-amber-700' : 'text-emerald-600'}`}>
+                  {balanceLeft > 0 ? formatCurrency(balanceLeft) : 'PKR 0 — Settled'}
+                </span>
+              </div>
             </div>
+
+            {!paymentIsSettled && (
+              <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                {isPendingVerification && booking.jazzcash_transaction_id ? (
+                    <button
+                      onClick={() => handleRecordPayment('verify_online')}
+                      disabled={paymentActionLoading}
+                      className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {paymentActionLoading ? 'Verifying…' : 'Verify transfer & mark paid'}
+                    </button>
+                  ) : isPendingVerification ? (
+                    <p className="rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-700">
+                      Payment proof is pending, but no transaction reference was provided.
+                    </p>
+                  ) : null}
+                <button
+                  onClick={() => handleRecordPayment('cash_received')}
+                  disabled={paymentActionLoading}
+                  className="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {paymentActionLoading ? 'Recording…' : 'Mark cash received & paid'}
+                </button>
+              </div>
+            )}
 
             {booking.rate_plan && (
               <div className="mt-4 p-3 rounded-xl bg-azure-50 border border-azure-100">

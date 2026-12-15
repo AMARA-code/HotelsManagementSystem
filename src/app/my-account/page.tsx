@@ -16,6 +16,7 @@ import {
 import PublicShell from '@/components/guest-portal/PublicShell'
 import QuickReviewBox from '@/components/guest-portal/QuickReviewBox'
 import LogoutButton from '@/components/guest-portal/LogoutButton'
+import PaymentReferenceForm from '@/components/guest-portal/PaymentReferenceForm'
 import { getGuestAccountSnapshot, getPublicHotels, getViewerContext } from '@/lib/supabase/guest-portal'
 import { formatCurrency, formatDate } from '@/lib/utils/formatters'
 
@@ -29,6 +30,9 @@ type StayRow = {
   check_out_date: string
   total_nights: number | null
   total_amount: number | string | null
+  payment_method: string | null
+  payment_status: string | null
+  jazzcash_transaction_id: string | null
   hotels: Relation<{ hotel_name: string; city?: string | null }>
 }
 
@@ -43,7 +47,11 @@ type InvoiceRow = {
   payment_method: string | null
   status: string
   hotels: Relation<{ hotel_name: string }>
-  bookings: Relation<{ check_in_date: string; check_out_date: string }>
+  bookings: Relation<{
+    check_in_date: string
+    check_out_date: string
+    payment_status: string | null
+  }>
 }
 
 type LoyaltyMembership = {
@@ -87,10 +95,26 @@ function bookingStatusClass(status: string) {
 function invoiceStatus(invoice: InvoiceRow) {
   const balance = Number(invoice.balance_due) || 0
   const paid = Number(invoice.paid_amount) || 0
+  const booking = firstRelation(invoice.bookings)
   if (invoice.status.toLowerCase() === 'cancelled') return 'Cancelled'
+  if (booking?.payment_status === 'pending_verification') return 'Verification pending'
   if (balance <= 0 && paid > 0) return 'Paid'
   if (balance > 0 && paid > 0) return 'Partially paid'
-  return invoice.status.replaceAll('_', ' ')
+  return balance > 0 ? 'Payment pending' : invoice.status.replaceAll('_', ' ')
+}
+
+function paymentStatusLabel(status: string | null) {
+  if (status === 'completed' || status === 'verified') return 'Paid'
+  if (status === 'pending_verification') return 'Verification pending'
+  if (status === 'failed') return 'Payment failed'
+  return 'Payment pending'
+}
+
+function paymentStatusClass(status: string | null) {
+  if (status === 'completed' || status === 'verified') return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+  if (status === 'pending_verification') return 'border-violet-200 bg-violet-50 text-violet-700'
+  if (status === 'failed') return 'border-rose-200 bg-rose-50 text-rose-700'
+  return 'border-amber-200 bg-amber-50 text-amber-800'
 }
 
 export default async function MyAccountPage() {
@@ -228,6 +252,29 @@ export default async function MyAccountPage() {
                             <CalendarDays className="h-4 w-4 text-primary" />
                             {formatDate(booking.check_in_date)} – {formatDate(booking.check_out_date)}
                           </p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${paymentStatusClass(booking.payment_status)}`}>
+                              {paymentStatusLabel(booking.payment_status)}
+                            </span>
+                            <span className="text-xs capitalize text-warm-600">
+                              {booking.payment_method === 'pay_at_hotel'
+                                ? 'Pay at hotel'
+                                : booking.payment_method?.replaceAll('_', ' ') ?? 'Payment method not set'}
+                            </span>
+                          </div>
+                          {booking.payment_status === 'pending_verification' && booking.jazzcash_transaction_id && (
+                            <p className="mt-2 text-xs text-warm-600">
+                              Reference submitted: <span className="font-mono font-medium text-warm-800">{booking.jazzcash_transaction_id}</span>
+                            </p>
+                          )}
+                          {!['completed', 'verified'].includes(booking.payment_status ?? '') &&
+                            booking.payment_status !== 'pending_verification' &&
+                            !['cancelled', 'no_show'].includes(booking.booking_status.toLowerCase()) && (
+                              <PaymentReferenceForm
+                                bookingId={booking.booking_id}
+                                amountLabel={formatCurrency(Number(booking.total_amount ?? 0))}
+                              />
+                            )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">

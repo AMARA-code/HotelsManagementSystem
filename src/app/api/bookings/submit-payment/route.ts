@@ -34,6 +34,12 @@ export async function POST(request: NextRequest) {
     if (!senderNumber) {
       return NextResponse.json({ error: 'Sender number is required' }, { status: 400 })
     }
+    if (transactionId.length < 3 || transactionId.length > 120) {
+      return NextResponse.json(
+        { error: 'A payment transaction ID between 3 and 120 characters is required' },
+        { status: 400 }
+      )
+    }
 
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -102,9 +108,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Compute the canonical total after discount ─────────────────────────
-    // When a discount is applied, the guest has paid the discounted amount
-    // as full and final settlement. The invoice total must be updated to
-    // match what was actually charged — otherwise balance_due stays wrong.
+    // The discounted price is the invoice total while the submitted proof is reviewed.
     const originalTotal   = Number(booking.total_amount ?? 0)
     const invoiceTotalAmount = discountAmount > 0
       ? advanceAmount       // discounted price IS the new total; nothing more owed
@@ -145,18 +149,18 @@ export async function POST(request: NextRequest) {
     // subtotal = room charges before tax, before discount
     const subtotal        = originalTotal - taxAmount
     const taxRate         = subtotal > 0 ? Math.round((taxAmount / subtotal) * 100) : 16
-    // With a discount, the guest has settled in full — balance is 0
-    const balanceDue      = Math.max(0, invoiceTotalAmount - advanceAmount)
-    const invoiceStatus   = balanceDue === 0 ? 'paid' : 'partially_paid'
+    // A submitted proof remains unpaid until an admin verifies it.
+    const balanceDue      = invoiceTotalAmount
+    const invoiceStatus   = 'sent'
 
     if (existingInvoice) {
       const { error: invoiceUpdateError } = await supabaseAdmin
         .from('invoices')
         .update({
-          paid_amount:     advanceAmount,
+          paid_amount:     0,
           balance_due:     balanceDue,
           discount_amount: bookingDiscount,
-          total_amount:    invoiceTotalAmount,  // KEY FIX: reflect discounted total
+          total_amount:    invoiceTotalAmount,
           payment_method:  'jazzcash',
           status:          invoiceStatus,
           updated_at:      new Date().toISOString(),
@@ -182,9 +186,9 @@ export async function POST(request: NextRequest) {
           discount_amount: bookingDiscount,
           tax_rate:        taxRate,
           tax_amount:      taxAmount,
-          total_amount:    invoiceTotalAmount,  // KEY FIX: discounted total
-          paid_amount:     advanceAmount,
-          balance_due:     balanceDue,          // KEY FIX: 0 when discount covers all
+          total_amount:    invoiceTotalAmount,
+          paid_amount:     0,
+          balance_due:     balanceDue,
           currency_code:   'PKR',
           status:          invoiceStatus,
           payment_method:  'jazzcash',

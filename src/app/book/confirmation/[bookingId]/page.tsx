@@ -252,18 +252,15 @@ export default function BookingConfirmationPage() {
     return () => { clearTimeout(t1); clearTimeout(t2) }
   }, [bookingId])
 
-  const paymentSubmitted =
-    isJazzCash &&
-    (paymentStatus === 'pending_verification' || paymentStatus === 'verified')
+  const paymentIsPaid = paymentStatus === 'completed' || paymentStatus === 'verified'
+  const paymentSubmitted = isJazzCash && paymentStatus === 'pending_verification'
 
   if (loading || step === 'loading') {
     return (
       <VeloraPalaceLoader
-        subtitle={
-          paymentSubmitted
-            ? 'Confirming your payment, preparing your receipt…'
-            : 'Preparing your booking confirmation…'
-        }
+        subtitle={paymentSubmitted
+          ? 'Your payment reference is awaiting verification…'
+          : 'Preparing your booking confirmation…'}
       />
     )
   }
@@ -393,7 +390,11 @@ export default function BookingConfirmationPage() {
                     className="text-xs font-semibold tracking-[0.25em] uppercase mb-1"
                     style={{ color: '#B85E1E' }}
                   >
-                    {paymentSubmitted ? 'Payment Submitted' : 'Booking Received'}
+                    {paymentIsPaid
+                      ? 'Payment Paid'
+                      : paymentSubmitted
+                        ? 'Payment Submitted'
+                        : 'Payment Pending'}
                   </p>
                   <h1
                     className="text-3xl font-bold"
@@ -436,12 +437,18 @@ export default function BookingConfirmationPage() {
                       className="text-xs font-bold uppercase tracking-[0.18em]"
                       style={{ color: '#D4722A' }}
                     >
-                      {paymentSubmitted ? 'Payment Received' : 'Pending Review'}
+                      {paymentIsPaid
+                        ? 'Payment Verified'
+                        : paymentSubmitted
+                          ? 'Awaiting Payment Verification'
+                          : 'Payment Pending'}
                     </p>
                     <p className="text-[11px]" style={{ color: '#A8A29E' }}>
-                      {paymentSubmitted
-                        ? 'We are verifying your JazzCash transfer'
-                        : 'Our team is reviewing your request'}
+                      {paymentIsPaid
+                        ? 'Your payment has been confirmed'
+                        : paymentSubmitted
+                          ? 'We are verifying your transaction reference'
+                          : 'No payment has been received yet'}
                     </p>
                   </div>
                   {/* Animated dot */}
@@ -455,26 +462,31 @@ export default function BookingConfirmationPage() {
 
                 {/* Body */}
                 <div className="px-5 py-4 space-y-2">
-                  {paymentSubmitted ? (
+                  {paymentIsPaid ? (
                     <>
                       <p className="text-sm leading-relaxed" style={{ color: '#292524' }}>
-                        Your advance payment has been received. Our team will verify your JazzCash screenshot and confirm your booking shortly.
+                        Your payment has been verified and marked as paid.
                       </p>
                       <p className="text-sm leading-relaxed" style={{ color: '#78716C' }}>
-                        You will receive a confirmation email once verification is complete — usually within 1–2 hours.
+                        Your booking details and receipt are available in your account.
+                      </p>
+                    </>
+                  ) : paymentSubmitted ? (
+                    <>
+                      <p className="text-sm leading-relaxed" style={{ color: '#292524' }}>
+                        Your payment reference has been submitted, but this payment is not marked as paid yet.
+                      </p>
+                      <p className="text-sm leading-relaxed" style={{ color: '#78716C' }}>
+                        Our team will verify the transaction and update your account status.
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="text-sm leading-relaxed" style={{ color: '#292524' }}>
-                        Your booking has been received and is currently under review by our reservations team.
+                        Your booking has been received. Payment is still pending and no payment has been recorded.
                       </p>
                       <p className="text-sm leading-relaxed" style={{ color: '#78716C' }}>
-                        Once confirmed, you will receive a{' '}
-                        <span className="font-semibold" style={{ color: '#292524' }}>
-                          confirmation email
-                        </span>{' '}
-                        with your full booking details and check-in instructions.
+                        If you chose Pay at Hotel, settle the amount at check-in. Your account will show Paid after an admin records the payment.
                       </p>
                     </>
                   )}
@@ -528,22 +540,20 @@ export default function BookingConfirmationPage() {
                     ))}
                   </div>
 
-                  {!paymentSubmitted && (
-                    <div
-                      className="flex items-center justify-between px-5 py-3"
-                      style={{
-                        borderTop: '1.5px solid #F0EDE8',
-                        background: 'rgba(212,114,42,0.05)',
-                      }}
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#78716C' }}>
-                        Total Amount
-                      </p>
-                      <p className="text-base font-bold" style={{ color: '#D4722A' }}>
-                        {formatCurrency(booking.total_amount)}
-                      </p>
-                    </div>
-                  )}
+                  <div
+                    className="flex items-center justify-between px-5 py-3"
+                    style={{
+                      borderTop: '1.5px solid #F0EDE8',
+                      background: 'rgba(212,114,42,0.05)',
+                    }}
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#78716C' }}>
+                      Total Amount
+                    </p>
+                    <p className="text-base font-bold" style={{ color: '#D4722A' }}>
+                      {formatCurrency(booking.total_amount)}
+                    </p>
+                  </div>
                 </motion.div>
               )}
 

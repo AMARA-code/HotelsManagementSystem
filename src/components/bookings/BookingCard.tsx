@@ -40,20 +40,14 @@ export default function BookingCard({ booking, index }: BookingCardProps) {
   const accent       = hotelAccents[hotelId] ?? hotelAccents[1]
 
   const bookingTotal   = Number(booking.total_amount ?? 0)
-  const discountAmount = Number(booking.discount_amount ?? 0)
 
-  // Use advance_payment_amount as the source of truth for JazzCash payments.
-  // The invoice paid_amount may be 0 while payment is still pending verification,
-  // so we take whichever is greater to always show the correct collected amount.
   const invoicePaid = Number(booking.paid_amount ?? 0)
-  const advancePaid = Number(booking.advance_payment_amount ?? 0)
-  const rawPaid     = Math.max(invoicePaid, advancePaid)
+  const isPaymentVerified = ['completed', 'verified'].includes(booking.payment_status ?? '')
+  const invoicePaidAmount = booking.payment_status === 'pending_verification' ? 0 : invoicePaid
+  const advancePaid = isPaymentVerified ? Number(booking.advance_payment_amount ?? 0) : 0
+  const rawPaid     = Math.max(invoicePaidAmount, advancePaid)
 
-  // The effective total is what the guest actually owes after any discount.
-  // For bookings where submit-payment already updated total_amount, discount
-  // is already baked in. For older bookings it may not be, so we subtract it
-  // explicitly here to guarantee balance_due is correct in both cases.
-  const effectiveTotal = Math.max(0, bookingTotal - discountAmount)
+  const effectiveTotal = bookingTotal
   const paidShown      = effectiveTotal > 0 ? Math.min(rawPaid, effectiveTotal) : rawPaid
   const balanceDue     = Math.max(0, effectiveTotal - paidShown)
   const isFullyPaid    = balanceDue === 0 && paidShown > 0
@@ -180,6 +174,19 @@ export default function BookingCard({ booking, index }: BookingCardProps) {
                       Settled ✓
                     </p>
                   ) : null}
+                  <p className={`text-[11px] font-medium ${
+                    isPaymentVerified
+                      ? 'text-emerald-600'
+                      : booking.payment_status === 'pending_verification'
+                        ? 'text-violet-600'
+                        : 'text-amber-700'
+                  }`}>
+                    {isPaymentVerified
+                      ? 'Payment paid'
+                      : booking.payment_status === 'pending_verification'
+                        ? 'Payment verification pending'
+                        : 'Payment pending'}
+                  </p>
                 </>
               ) : (
                 <p className="text-slate-400 text-sm">No amount set</p>

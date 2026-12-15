@@ -422,6 +422,7 @@ export default function BookExperience({
   const handleJazzCashSubmit = async () => {
     if (!file)          { setUploadError('Please upload your payment screenshot.'); return }
     if (!senderNumber.trim()) { setUploadError('Please enter the JazzCash number you sent from.'); return }
+    if (transactionId.trim().length < 3) { setUploadError('Please enter the payment transaction ID.'); return }
     if (!pendingBookingId) return
 
     setModalStep('submitting')
@@ -867,7 +868,7 @@ export default function BookExperience({
                         className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2.5 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20" />
                     </div>
                     <div className="mb-4">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">Transaction ID <span className="normal-case font-normal text-stone-400">(optional)</span></p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">Transaction ID *</p>
                       <input type="text" placeholder="e.g. TT2405XXXXXXXXX" value={transactionId} onChange={e => setTransactionId(e.target.value)}
                         className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2.5 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20" />
                     </div>
