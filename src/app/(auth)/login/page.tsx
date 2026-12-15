@@ -10,6 +10,12 @@ import { ADMIN_EMAIL } from '@/lib/constants/admin'
 import AuthShell from '@/components/auth/AuthShell'
 import { Button } from '@/components/ui/button'
 
+function getSafeReturnPath(value: string | null) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null
+  const url = new URL(value, window.location.origin)
+  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -50,7 +56,8 @@ export default function LoginPage() {
         .maybeSingle()
       toast.success('Welcome back!')
       const isAdminEmail = signedInEmail.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-      router.push(staff || isAdminEmail ? '/dashboard' : '/')
+      const returnPath = getSafeReturnPath(new URLSearchParams(window.location.search).get('next'))
+      router.push(staff || isAdminEmail ? '/dashboard' : returnPath ?? '/')
       router.refresh()
     } catch {
       const message = 'Something went wrong. Please try again.'
@@ -166,7 +173,16 @@ export default function LoginPage() {
         </Link>
         <p className="mt-5 text-center text-sm text-[#75685e]">
           Need a guest account?{' '}
-          <Link href="/signup" className="font-medium text-[#805a3d] hover:text-[#5a3a2e]">
+          <Link
+            href="/signup"
+            onClick={(event) => {
+              const next = new URLSearchParams(window.location.search).get('next')
+              if (!next) return
+              event.preventDefault()
+              router.push(`/signup?next=${encodeURIComponent(next)}`)
+            }}
+            className="font-medium text-[#805a3d] hover:text-[#5a3a2e]"
+          >
             Create one
           </Link>
         </p>

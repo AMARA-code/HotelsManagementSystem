@@ -1,10 +1,10 @@
 ﻿
 'use client'
 
-import { useMemo, useState, useEffect, useRef, type MouseEvent } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  CalendarDays, Filter, Hotel, Sparkles, Users, X,
+  Filter, Hotel, Sparkles, Users, X,
   Building2, BedDouble, ChevronDown, Check, Tag, Zap,
   Shield, Clock, ArrowLeft, Phone, Copy, CheckCircle2,
   AlertCircle, Upload, ImageIcon, ArrowRight, DollarSign, User
@@ -29,7 +29,7 @@ type SeasonalType = {
 }
 type RatePlanType = { rate_plan_id: number; hotel_id: number; plan_name: string; is_active: boolean }
 
-type ModalStep = 'form' | 'payment_choice' | 'jazzcash_instructions' | 'jazzcash_upload' | 'submitting'
+type ModalStep = 'payment_choice' | 'jazzcash_instructions' | 'jazzcash_upload' | 'submitting'
 
 const DISCOUNT_RATE = 0.10
 const JAZZCASH_NUMBER   = process.env.NEXT_PUBLIC_JAZZCASH_NUMBER    ?? '03XX-XXXXXXX'
@@ -43,6 +43,17 @@ const roomImageMap: Record<string, string> = {
   'Deluxe Garden View':   '/images/rooms/deluxe-garden-view.jpg',
   'Honeymoon Suite':      '/images/rooms/honeymoon-suite.jpg',
   'Margalla View Deluxe': '/images/rooms/margalla-view-deluxe.jpg',
+}
+
+function getBookingAmounts(room: RoomType, checkIn: string, checkOut: string) {
+  const nights = Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)
+  if (!checkIn || !checkOut || checkIn < localTodayYMD() || checkOut <= checkIn || nights <= 0) return null
+
+  const subtotal = Number(room.base_price) * nights
+  const total = subtotal + Math.round(subtotal * 0.16)
+  const discount = Math.round(total * DISCOUNT_RATE)
+
+  return { total, discount, advance: total - discount, nights }
 }
 
 function localTodayYMD(): string {
@@ -75,7 +86,7 @@ export default function BookExperience({
   ratePlans: RatePlanType[]; userEmail: string | null; isAuthenticated: boolean
   /** When false, only the booking modal is rendered (e.g. hotel detail page). */
   showCatalog?: boolean
-  /** Open the booking form for this room type (controlled by parent). */
+  /** Start booking for this room type (controlled by parent). */
   initialRoomTypeId?: number | null
   onBookingModalClose?: () => void
 }) {
@@ -94,12 +105,11 @@ export default function BookExperience({
   // â”€â”€ form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [bookingForm, setBookingForm] = useState({
     checkIn: '', checkOut: '', adults: '2', children: '0',
-    specialRequests: '', guestFirstName: '', guestLastName: '',
     rooms: '1',
   })
 
   // â”€â”€ modal step â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const [modalStep, setModalStep] = useState<ModalStep>('form')
+  const [modalStep, setModalStep] = useState<ModalStep>('payment_choice')
 
   // â”€â”€ computed amounts (set when moving to payment_choice) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [amounts, setAmounts] = useState({ total: 0, discount: 0, advance: 0, nights: 0 })
@@ -118,13 +128,6 @@ export default function BookExperience({
   const [pendingConfNo,    setPendingConfNo]    = useState<string>('')
 
   const todayYMD = useMemo(() => localTodayYMD(), [])
-  const checkoutMin = useMemo(() => {
-    if (!bookingForm.checkIn) return todayYMD
-    const [y,m,d] = bookingForm.checkIn.split('-').map(Number)
-    const next = new Date(y, m-1, d+1)
-    return `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-${String(next.getDate()).padStart(2,'0')}`
-  }, [bookingForm.checkIn, todayYMD])
-
   const hotelMap   = useMemo(() => new Map(hotels.map(h => [h.hotel_id, h])), [hotels])
   const categories = useMemo(() => Array.from(new Set(roomTypes.map(r => r.type_category))), [roomTypes])
   const filteredRooms = useMemo(() => roomTypes.filter(r => {
@@ -137,15 +140,36 @@ export default function BookExperience({
   , [filteredRooms])
   const activeOffers = useMemo(() => seasonalPricing.slice(0, 4), [seasonalPricing])
 
+  const openRoom = useCallback((room: RoomType, checkIn: string, checkOut: string) => {
+    const params = new URLSearchParams(searchParams.toString())
+    params.set('hotelId', String(room.hotel_id))
+    params.set('roomTypeId', String(room.room_type_id))
+    const bookingUrl = `/book?${params.toString()}`
+
+    if (!isAuthenticated || !userEmail) {
+      setSelectedRoom(null)
+      router.push(`/login?next=${encodeURIComponent(bookingUrl)}`)
+      return
+    }
+
+    const nextAmounts = getBookingAmounts(room, checkIn, checkOut)
+    if (!nextAmounts) {
+      setSelectedRoom(null)
+      router.push(bookingUrl)
+      return
+    }
+
+    setSelectedRoom(room)
+    setAmounts(nextAmounts)
+    setModalStep('payment_choice')
+  }, [isAuthenticated, userEmail, router, searchParams])
+
   // Prefill from the homepage / branch booking bar
   useEffect(() => {
     const hotelIdParam = searchParams.get('hotelId')
     const destination = searchParams.get('destination') as BranchSlug | null
     const checkIn = searchParams.get('checkIn') ?? ''
     const checkOut = searchParams.get('checkOut') ?? ''
-    const adults = searchParams.get('adults') ?? ''
-    const children = searchParams.get('children') ?? ''
-    const rooms = searchParams.get('rooms') ?? ''
     const roomTypeId = searchParams.get('roomTypeId')
 
     if (hotelIdParam) {
@@ -160,20 +184,16 @@ export default function BookExperience({
       ...p,
       checkIn: checkIn || p.checkIn,
       checkOut: checkOut || p.checkOut,
-      adults: adults || p.adults,
-      children: children || p.children,
-      rooms: rooms || p.rooms,
     }))
 
     if (roomTypeId) {
       const room = roomTypes.find((r) => r.room_type_id === Number(roomTypeId))
       if (room) {
         setSelectedHotel(room.hotel_id)
-        setSelectedRoom(room)
-        setModalStep('form')
+        openRoom(room, checkIn, checkOut)
       }
     }
-  }, [searchParams, hotels, roomTypes])
+  }, [searchParams, hotels, roomTypes, openRoom])
 
   // Open booking modal when parent passes a room type id (hotel detail page)
   useEffect(() => {
@@ -181,30 +201,27 @@ export default function BookExperience({
     const room = roomTypes.find(r => r.room_type_id === initialRoomTypeId)
     if (!room) return
     setSelectedHotel(room.hotel_id)
-    setSelectedRoom(room)
-    setModalStep('form')
-  }, [initialRoomTypeId, roomTypes])
-
-  // auto-fill guest name
-  useEffect(() => {
-    if (!isAuthenticated || !userEmail) return
-    let cancelled = false
-    supabase.from('guests').select('first_name, last_name').eq('email', userEmail).maybeSingle()
-      .then(({ data }) => {
-        if (cancelled || !data) return
-        setBookingForm(prev => ({ ...prev, guestFirstName: data.first_name ?? '', guestLastName: data.last_name ?? '' }))
-      })
-    return () => { cancelled = true }
-  }, [isAuthenticated, userEmail])
+    openRoom(room, bookingForm.checkIn, bookingForm.checkOut)
+  }, [initialRoomTypeId, roomTypes, openRoom, bookingForm.checkIn, bookingForm.checkOut])
 
   // â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const fmt = (n: number) => `PKR ${n.toLocaleString('en-PK')}`
   const resetModal = () => {
-    setSelectedRoom(null); setModalStep('form')
-    setBookingForm({ checkIn:'', checkOut:'', adults:'2', children:'0', specialRequests:'', guestFirstName:'', guestLastName:'', rooms:'1' })
+    setSelectedRoom(null); setModalStep('payment_choice')
+    setBookingForm({ checkIn:'', checkOut:'', adults:'2', children:'0', rooms:'1' })
     setSenderNumber(''); setTransactionId(''); setFile(null); setPreview(null)
     setUploadError(null); setPendingBookingId(null); setPendingConfNo('')
     onBookingModalClose?.()
+  }
+
+  const closeModal = () => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (params.has('roomTypeId')) {
+      params.delete('roomTypeId')
+      const query = params.toString()
+      router.replace(query ? `/book?${query}` : '/book', { scroll: false })
+    }
+    resetModal()
   }
 
   async function copyText(text: string, key: 'number' | 'amount') {
@@ -225,7 +242,13 @@ export default function BookExperience({
     paymentMethod: 'jazzcash' | 'pay_at_hotel' | null
   ) {
     if (!selectedRoom) return null
-    if (!isAuthenticated || !userEmail) { toast.error('Please sign in to book.'); router.push('/login'); return null }
+    if (!isAuthenticated || !userEmail) {
+      const params = new URLSearchParams(searchParams.toString())
+      params.set('hotelId', String(selectedRoom.hotel_id))
+      params.set('roomTypeId', String(selectedRoom.room_type_id))
+      router.push(`/login?next=${encodeURIComponent(`/book?${params.toString()}`)}`)
+      return null
+    }
 
     const checkIn  = new Date(bookingForm.checkIn)
     const checkOut = new Date(bookingForm.checkOut)
@@ -234,28 +257,72 @@ export default function BookExperience({
     if (!bookingForm.checkIn || !bookingForm.checkOut || nights <= 0) { toast.error('Please select valid dates.'); return null }
     if (bookingForm.checkIn < todayYMD)                              { toast.error('Check-in must be today or later.'); return null }
     if (bookingForm.checkOut <= bookingForm.checkIn)                 { toast.error('Check-out must be after check-in.'); return null }
-    if (!bookingForm.guestFirstName.trim() || !bookingForm.guestLastName.trim()) { toast.error('Please enter guest name.'); return null }
 
     setModalStep('submitting')
 
     try {
-      let { data: guest } = await supabase.from('guests').select('guest_id').eq('email', userEmail).maybeSingle()
+      const { data: existingGuest, error: guestLookupError } = await supabase
+        .from('guests')
+        .select('guest_id, first_name, last_name')
+        .eq('email', userEmail)
+        .maybeSingle()
+      let guest = existingGuest
+      if (guestLookupError) {
+        toast.error(guestLookupError.message)
+        setModalStep('payment_choice')
+        return null
+      }
+
+      const { data: { user }, error: authError } = await supabase.auth.getUser()
+      if (authError) {
+        toast.error(authError.message)
+        setModalStep('payment_choice')
+        return null
+      }
+      const metadata = user?.user_metadata ?? {}
+      const [metadataFirstName, ...metadataLastNameParts] = String(metadata.full_name ?? '').trim().split(/\s+/)
+      const firstName = guest?.first_name?.trim()
+        || String(metadata.first_name ?? '').trim()
+        || metadataFirstName
+        || ''
+      const lastName = guest?.last_name?.trim()
+        || String(metadata.last_name ?? '').trim()
+        || metadataLastNameParts.join(' ')
+      if (!firstName || !lastName) {
+        toast.error('Please complete your name in your account profile before booking.')
+        setModalStep('payment_choice')
+        return null
+      }
+
       if (!guest) {
         const { data: ng, error: ge } = await supabase.from('guests').insert({
-          first_name: bookingForm.guestFirstName.trim(), last_name: bookingForm.guestLastName.trim(),
+          first_name: firstName, last_name: lastName,
           email: userEmail, phone: '+92-000-0000000', vip_status: 'none', marketing_opt_in: true,
         }).select('guest_id').single()
-        if (ge || !ng) { toast.error('Could not create guest profile.'); setModalStep('form'); return null }
-        guest = ng
-      } else {
-        await supabase.from('guests').update({
-          first_name: bookingForm.guestFirstName.trim(),
-          last_name: bookingForm.guestLastName.trim(),
+        if (ge || !ng) {
+          toast.error(ge?.message ?? 'Could not create guest profile.')
+          setModalStep('payment_choice')
+          return null
+        }
+        guest = { ...ng, first_name: firstName, last_name: lastName }
+      } else if (firstName !== guest.first_name || lastName !== guest.last_name) {
+        const { error: guestUpdateError } = await supabase.from('guests').update({
+          first_name: firstName,
+          last_name: lastName,
         }).eq('guest_id', guest.guest_id)
+        if (guestUpdateError) {
+          toast.error(guestUpdateError.message)
+          setModalStep('payment_choice')
+          return null
+        }
       }
 
       const ratePlan = ratePlans.find(p => p.hotel_id === selectedRoom.hotel_id) ?? ratePlans[0]
-      if (!ratePlan) { toast.error('No rate plan found.'); setModalStep('form'); return null }
+      if (!ratePlan) {
+        toast.error('No rate plan found.')
+        setModalStep('payment_choice')
+        return null
+      }
 
       const subtotal     = Number(selectedRoom.base_price) * nights
       const taxAmount    = Math.round(subtotal * 0.16)
@@ -278,16 +345,19 @@ export default function BookExperience({
         total_amount: totalAmount,
         tax_amount: taxAmount,
         loyalty_points_earned: Math.floor(totalAmount / 1000),
-        special_requests: [
-          bookingForm.rooms && Number(bookingForm.rooms) > 1 ? `Rooms requested: ${bookingForm.rooms}` : '',
-          bookingForm.specialRequests,
-        ].filter(Boolean).join('\n') || null,
+        special_requests: bookingForm.rooms && Number(bookingForm.rooms) > 1
+          ? `Rooms requested: ${bookingForm.rooms}`
+          : null,
         payment_method: paymentMethod,
         payment_status: paymentMethod === 'pay_at_hotel' ? 'pending' : 'pending',
         discount_applied: paymentMethod === 'jazzcash',
       }).select('booking_id').single()
 
-      if (bookingError || !booking) { toast.error(bookingError?.message ?? 'Booking failed.'); setModalStep('form'); return null }
+      if (bookingError || !booking) {
+        toast.error(bookingError?.message ?? 'Booking failed.')
+        setModalStep('payment_choice')
+        return null
+      }
 
       const { data: availableRoom } = await supabase.from('rooms').select('room_id')
         .eq('hotel_id', selectedRoom.hotel_id).eq('room_type_id', selectedRoom.room_type_id)
@@ -311,30 +381,41 @@ export default function BookExperience({
     } catch (err) {
       console.error(err)
       toast.error('Something went wrong. Please try again.')
-      setModalStep('form')
+      setModalStep('payment_choice')
       return null
     }
   }
 
-  const handleFormContinueToPayment = async (event: MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault()
-    const bookingId = await createBooking('jazzcash')
-    if (!bookingId) return
-    setModalStep('payment_choice')
-  }
-
   // â”€â”€ Step 2a: Pay at Hotel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handlePayAtHotel = async () => {
-    if (!pendingBookingId) return
-    setModalStep('submitting')
-    await supabase.from('bookings').update({
-      booking_status: 'pending',
-      payment_method: 'pay_at_hotel',
-      payment_status: 'pending',
-      discount_applied: false,
-    }).eq('booking_id', pendingBookingId)
+    let bookingId = pendingBookingId
+    if (bookingId) {
+      setModalStep('submitting')
+      const { error } = await supabase.from('bookings').update({
+        booking_status: 'pending',
+        payment_method: 'pay_at_hotel',
+        payment_status: 'pending',
+        discount_applied: false,
+      }).eq('booking_id', bookingId)
+      if (error) {
+        toast.error(error.message)
+        setModalStep('payment_choice')
+        return
+      }
+    } else {
+      bookingId = await createBooking('pay_at_hotel')
+      if (!bookingId) return
+    }
     resetModal()
-    router.push(`/book/confirmation/${pendingBookingId}`)
+    router.push(`/book/confirmation/${bookingId}`)
+  }
+
+  const handleJazzCashChoice = async () => {
+    if (!pendingBookingId) {
+      const bookingId = await createBooking('jazzcash')
+      if (!bookingId) return
+    }
+    setModalStep('jazzcash_instructions')
   }
 
   // â”€â”€ Step 2b: JazzCash â€” upload screenshot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -514,7 +595,7 @@ export default function BookExperience({
                 <span className="inline-flex items-center gap-1"><Users className="h-4 w-4" style={{ color:'#D4722A' }} /> {room.max_occupancy} Guests</span>
                 <span className="inline-flex items-center gap-1"><Hotel className="h-4 w-4" style={{ color:'#D4722A' }} /> {hotelMap.get(room.hotel_id)?.hotel_name}</span>
               </div>
-              <motion.button onClick={() => { setSelectedRoom(room); setModalStep('form') }}
+              <motion.button onClick={() => openRoom(room, bookingForm.checkIn, bookingForm.checkOut)}
                 whileHover={{ y:-2, scale:1.03 }} whileTap={{ scale:0.98 }}
                 className="inline-flex items-center gap-2 rounded-full border border-[#f0c8a8] bg-[#fff2e7] px-4 py-2 text-sm font-semibold text-[#D4722A] shadow-sm transition-all hover:border-[#e2a77d] hover:bg-[#ffe7d3]">
                 Book This Room
@@ -579,7 +660,7 @@ export default function BookExperience({
 
               {/* Close button â€” always visible except during submitting */}
               {modalStep !== 'submitting' && (
-                <button onClick={resetModal} className="absolute right-3 top-3 z-20 rounded-xl border border-[#ead8c4] bg-white/90 p-2 text-stone-500 shadow-sm hover:bg-white transition-colors sm:right-4 sm:top-4">
+                <button onClick={closeModal} className="absolute right-3 top-3 z-20 rounded-xl border border-[#ead8c4] bg-white/90 p-2 text-stone-500 shadow-sm hover:bg-white transition-colors sm:right-4 sm:top-4">
                   <X className="h-4 w-4" />
                 </button>
               )}
@@ -596,79 +677,9 @@ export default function BookExperience({
                   </motion.div>
                 )}
 
-                {/* â”€â”€ STEP 1: Booking Form â”€â”€ */}
-                {modalStep === 'form' && (
-                  <motion.div key="form" initial={{ opacity:0, x:20 }} animate={{ opacity:1, x:0 }} exit={{ opacity:0, x:-20 }} className="p-4 pb-6 sm:p-6">
-                    <div className="mb-4">
-                      <h3 className="font-display text-2xl font-bold text-stone-900">{selectedRoom.type_name}</h3>
-                      <p className="text-sm text-stone-500">{hotelMap.get(selectedRoom.hotel_id)?.hotel_name}</p>
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="space-y-1.5 text-sm sm:col-span-2">
-                        <span className="font-medium text-stone-700">Guest first name</span>
-                        <input type="text" autoComplete="given-name" placeholder="Legal first name"
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.guestFirstName} onChange={e => setBookingForm(p => ({ ...p, guestFirstName: e.target.value }))} />
-                      </label>
-                      <label className="space-y-1.5 text-sm sm:col-span-2">
-                        <span className="font-medium text-stone-700">Guest last name</span>
-                        <input type="text" autoComplete="family-name" placeholder="Legal last name"
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.guestLastName} onChange={e => setBookingForm(p => ({ ...p, guestLastName: e.target.value }))} />
-                      </label>
-                      <label className="space-y-1.5 text-sm">
-                        <span className="font-medium text-stone-700">Check-in</span>
-                        <input type="date" min={todayYMD}
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.checkIn} onChange={e => {
-                            const v = e.target.value
-                            setBookingForm(p => ({ ...p, checkIn: v, checkOut: p.checkOut <= v ? '' : p.checkOut }))
-                          }} />
-                      </label>
-                      <label className="space-y-1.5 text-sm">
-                        <span className="font-medium text-stone-700">Check-out</span>
-                        <input type="date" min={checkoutMin}
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.checkOut} onChange={e => setBookingForm(p => ({ ...p, checkOut: e.target.value }))} />
-                      </label>
-                      <label className="space-y-1.5 text-sm">
-                        <span className="font-medium text-stone-700">Adults</span>
-                        <input type="number" min={1} max={6}
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.adults} onChange={e => setBookingForm(p => ({ ...p, adults: e.target.value }))} />
-                      </label>
-                      <label className="space-y-1.5 text-sm">
-                        <span className="font-medium text-stone-700">Children</span>
-                        <input type="number" min={0} max={4}
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.children} onChange={e => setBookingForm(p => ({ ...p, children: e.target.value }))} />
-                      </label>
-                      <label className="space-y-1.5 text-sm sm:col-span-2">
-                        <span className="font-medium text-stone-700">Special Requests</span>
-                        <textarea rows={2}
-                          className="w-full rounded-xl border border-[#e7d6c3] bg-[#fffdf9] px-3 py-2 text-sm focus:border-[#D4722A] focus:outline-none focus:ring-2 focus:ring-[#D4722A]/20"
-                          value={bookingForm.specialRequests} onChange={e => setBookingForm(p => ({ ...p, specialRequests: e.target.value }))} />
-                      </label>
-                    </div>
-                    <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-sm font-semibold" style={{ color:'#D4722A' }}>{formatCurrency(Number(selectedRoom.base_price))}/night</p>
-                      <button type="button" onClick={handleFormContinueToPayment}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all hover:opacity-90 sm:w-auto"
-                        style={{ background:'#D4722A', boxShadow:'0 4px 14px rgba(212,114,42,0.4)' }}>
-                        <CalendarDays className="h-4 w-4" /> Book
-                      </button>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* â”€â”€ STEP 2: Payment Choice â”€â”€ */}
+                {/* â”€â”€ STEP 1: Payment Choice â”€â”€ */}
                 {modalStep === 'payment_choice' && (
                   <motion.div key="payment_choice" initial={{ opacity:0, x:20 }} animate={{ opacity:1, x:0 }} exit={{ opacity:0, x:-20 }} className="p-4 pb-6 sm:p-6">
-                    {/* Back */}
-                    <button onClick={() => setModalStep('form')} className="mb-4 inline-flex items-center gap-1.5 text-xs text-stone-400 hover:text-stone-600 transition-colors">
-                      <ArrowLeft className="h-3.5 w-3.5" /> Back to details
-                    </button>
-
                     <div className="mb-5 text-center sm:mb-6">
                       <p className="text-[10px] font-bold uppercase tracking-[3px] text-[#D4722A] mb-1">Payment Preference</p>
                       <h3 className="text-xl font-bold text-stone-900 sm:text-2xl" style={{ fontFamily:"'Cormorant Garamond',serif" }}>How would you like to pay?</h3>
@@ -698,7 +709,7 @@ export default function BookExperience({
                       </button>
 
                       {/* JazzCash */}
-                      <button onClick={() => setModalStep('jazzcash_instructions')}
+                      <button onClick={handleJazzCashChoice}
                         className="group relative rounded-2xl border-2 p-5 text-left transition-all hover:shadow-xl"
                         style={{ borderColor:'#f0c8a8', background:'linear-gradient(135deg,#fff6ed,#fff2e7)' }}>
                         {/* Badge */}

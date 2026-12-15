@@ -43,6 +43,12 @@ const STRENGTH_META: Record<PasswordStrength, { label: string; bars: number; col
 const inputClass =
   'h-10 w-full rounded-lg border border-white/80 bg-white/70 pl-10 pr-3.5 text-sm text-[#49352b] outline-none transition placeholder:text-[#8f8378] focus:border-[#9a6b45] focus:bg-white/85 focus:ring-2 focus:ring-[#9a6b45]/15'
 
+function getSafeReturnPath(value: string | null) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null
+  const url = new URL(value, window.location.origin)
+  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : null
+}
+
 export default function SignupPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -116,7 +122,8 @@ export default function SignupPage() {
       }
 
       toast.success('Account created! Welcome to Grand Azure.')
-      router.push('/my-account')
+      const returnPath = getSafeReturnPath(new URLSearchParams(window.location.search).get('next'))
+      router.push(returnPath ?? '/my-account')
       router.refresh()
     } finally {
       setLoading(false)

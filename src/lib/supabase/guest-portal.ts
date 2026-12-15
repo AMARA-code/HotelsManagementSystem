@@ -249,6 +249,8 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
     return {
       guest: null,
       bookings: [],
+      invoices: [],
+      loyalty: null,
       stats: {
         totalVisits: 0,
         totalNights: 0,
@@ -262,16 +264,19 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
 
   const supabase = await createClient()
 
-  const { data: guest } = await supabase
+  const { data: guest, error: guestError } = await supabase
     .from('guests')
-    .select('guest_id, first_name, last_name, email, vip_status')
+    .select('guest_id, first_name, last_name, email, vip_status, created_at')
     .eq('email', userEmail)
     .maybeSingle()
+  if (guestError) throw guestError
 
   if (!guest) {
     return {
       guest: null,
       bookings: [],
+      invoices: [],
+      loyalty: null,
       stats: {
         totalVisits: 0,
         totalNights: 0,
@@ -283,14 +288,37 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
     }
   }
 
-  const { data: bookings } = await supabase
-    .from('bookings')
-    .select('booking_id, confirmation_no, booking_status, check_in_date, check_out_date, total_nights, total_amount, hotels(hotel_name, city)')
-    .eq('guest_id', guest.guest_id)
-    .eq('is_deleted', false)  // ← only show non-deleted bookings
-    .order('check_in_date', { ascending: false })
+  const [bookingsResult, invoicesResult, loyaltyResult] = await Promise.all([
+    supabase
+      .from('bookings')
+      .select('booking_id, confirmation_no, booking_status, check_in_date, check_out_date, total_nights, total_amount, hotels(hotel_name, city)')
+      .eq('guest_id', guest.guest_id)
+      .eq('is_deleted', false)
+      .order('check_in_date', { ascending: false }),
+    supabase
+      .from('invoices')
+      .select('invoice_id, invoice_no, booking_id, hotel_id, guest_id, invoice_date, total_amount, paid_amount, balance_due, payment_method, status, hotels(hotel_name), bookings(check_in_date, check_out_date)')
+      .eq('guest_id', guest.guest_id)
+      .order('invoice_date', { ascending: false }),
+    supabase
+      .from('loyalty_program')
+      .select('loyalty_id, card_number, total_points, lifetime_points, expiry_date, enrolled_at, loyalty_tiers(tier_name)')
+      .eq('guest_id', guest.guest_id)
+      .maybeSingle(),
+  ])
+  if (bookingsResult.error) throw bookingsResult.error
+  if (invoicesResult.error) throw invoicesResult.error
+  if (loyaltyResult.error) throw loyaltyResult.error
 
-  const bookingRows = bookings ?? []
+  const bookingRows = bookingsResult.data ?? []
+  const invoiceRows = invoicesResult.data ?? []
+  const loyaltyRow = loyaltyResult.data
+  const loyaltyTier = Array.isArray(loyaltyRow?.loyalty_tiers)
+    ? loyaltyRow.loyalty_tiers[0]
+    : loyaltyRow?.loyalty_tiers
+  const loyalty = loyaltyRow
+    ? { ...loyaltyRow, tier_name: loyaltyTier?.tier_name ?? 'Classic' }
+    : null
   const today = new Date().toISOString().slice(0, 10)
 
   // Checked-out / completed stays only — the true "past" visits
@@ -307,8 +335,8 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
   )
 
   // Pending bookings (any date)
-  const pendingBookings = bookingRows.filter(
-    (row) => String(row.booking_status).toLowerCase() === 'pending'
+  const pendingBookings = bookingRows.filter((row) =>
+    ['pending', 'pending_payment', 'pending_approval'].includes(String(row.booking_status).toLowerCase())
   ).length
 
   // Visits & nights: checked-out / completed stays only
@@ -333,6 +361,8 @@ export async function getGuestAccountSnapshot(userEmail: string | null) {
   return {
     guest,
     bookings: bookingRows,
+    invoices: invoiceRows,
+    loyalty,
     stats: { totalVisits, totalNights, totalSpend, upcomingVisits, pendingBookings, lastVisitDate },
   }
 }
