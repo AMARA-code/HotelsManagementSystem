@@ -547,7 +547,7 @@ export function generateInvoiceHTML(data: InvoiceData): string {
     <div class="footer-brand">Grand Azure Hotels &amp; Resorts</div>
     <div class="footer-note">
       This is a computer-generated invoice.<br/>
-      grandazure.com · ${data.hotelEmail}
+      grandazure.co · ${data.hotelEmail}
     </div>
   </div>
 

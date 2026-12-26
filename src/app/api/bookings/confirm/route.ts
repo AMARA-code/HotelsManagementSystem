@@ -208,7 +208,7 @@ function buildUnpaidConfirmationEmail(data: {
             <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#f5ede3;letter-spacing:0.1em;">Grand Azure Hotel Group</p>
             <p style="margin:0 0 4px;font-size:11px;color:#a07050;font-family:Arial,sans-serif;">Karachi &nbsp;·&nbsp; Lahore &nbsp;·&nbsp; Islamabad</p>
             <p style="margin:16px 0 0;font-size:11px;color:#6b4c30;font-family:Arial,sans-serif;">
-              Questions? Reply to this email or visit <a href="https://grandazure.com" style="color:#D4722A;text-decoration:none;">grandazure.com</a>
+              Questions? Reply to this email or visit <a href="https://grandazure.co" style="color:#D4722A;text-decoration:none;">grandazure.co</a>
             </p>
             <p style="margin:8px 0 0;font-size:10px;color:#4a3020;font-family:Arial,sans-serif;">© ${new Date().getFullYear()} Grand Azure Hotel Group. All rights reserved.</p>
           </td>
@@ -374,7 +374,7 @@ function buildPaidConfirmationEmail(data: {
             <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#f5ede3;letter-spacing:0.1em;">Grand Azure Hotel Group</p>
             <p style="margin:0 0 4px;font-size:11px;color:#a07050;font-family:Arial,sans-serif;">Karachi &nbsp;·&nbsp; Lahore &nbsp;·&nbsp; Islamabad</p>
             <p style="margin:16px 0 0;font-size:11px;color:#6b4c30;font-family:Arial,sans-serif;">
-              Questions? Reply to this email or visit <a href="https://grandazure.com" style="color:#D4722A;text-decoration:none;">grandazure.com</a>
+              Questions? Reply to this email or visit <a href="https://grandazure.co" style="color:#D4722A;text-decoration:none;">grandazure.co</a>
             </p>
             <p style="margin:8px 0 0;font-size:10px;color:#4a3020;font-family:Arial,sans-serif;">© ${new Date().getFullYear()} Grand Azure Hotel Group. All rights reserved.</p>
           </td>
@@ -673,7 +673,7 @@ export async function POST(request: NextRequest) {
     let emailError: { message: string } | null
     try {
       const { error } = await resend.emails.send({
-        from:    'Grand Azure Hotels <bookings@grandazure.com>',
+        from:    'Grand Azure Hotels <bookings@grandazure.co>',
         to:      [guestEmail],
         subject,
         html,
