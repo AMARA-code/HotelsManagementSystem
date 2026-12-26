@@ -389,7 +389,14 @@ export default function BookingDetailPage() {
 
               {/* Room charges — show pre-discount figure so staff can see the original */}
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Room charges</span>
+                <span className="text-slate-500">
+                  Room charges
+                  {booking.total_nights > 0 && (
+                    <span className="mt-0.5 block text-xs text-slate-400">
+                      {formatCurrency(originalSubtotal / booking.total_nights)} × {booking.total_nights} night{booking.total_nights === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </span>
                 <span className="font-semibold text-slate-800">{formatCurrency(originalSubtotal)}</span>
               </div>
 
@@ -402,7 +409,7 @@ export default function BookingDetailPage() {
               {/* Discount line — only shown when a discount was applied */}
               {discountAmount > 0 && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-emerald-600 font-medium">Online discount (10%)</span>
+                  <span className="text-emerald-600 font-medium">Online discount ({Math.round((discountAmount / Math.max(originalSubtotal + taxAmount, 1)) * 100)}%)</span>
                   <span className="font-semibold text-emerald-600">− {formatCurrency(discountAmount)}</span>
                 </div>
               )}

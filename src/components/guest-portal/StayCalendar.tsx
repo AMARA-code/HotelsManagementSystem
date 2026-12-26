@@ -19,12 +19,12 @@ function daysInMonth(year: number, month: number) {
 export default function StayCalendar({
   checkIn,
   checkOut,
-  nightlyFrom,
+  nightlyRate,
   onChange,
 }: {
   checkIn: string
   checkOut: string
-  nightlyFrom: number
+  nightlyRate: number
   onChange: (checkIn: string, checkOut: string) => void
 }) {
   const today = ymd(new Date())
@@ -47,8 +47,8 @@ export default function StayCalendar({
     onChange(checkIn, day)
   }
 
-  const priceLabel = nightlyFrom
-    ? `$${Math.max(1, Math.round(nightlyFrom / 300))}`
+  const priceLabel = nightlyRate > 0
+    ? `PKR ${nightlyRate.toLocaleString('en-PK')}`
     : ''
 
   return (
@@ -66,7 +66,9 @@ export default function StayCalendar({
         </p>
       </div>
       <p className="mb-4 text-[13px] text-body">
-        Rates are based on your selection, showing prices from {nightlyFrom ? `PKR ${nightlyFrom.toLocaleString('en-PK')}` : 'the selected hotel'}
+        {nightlyRate > 0
+          ? `Each date shows this room's nightly rate of PKR ${nightlyRate.toLocaleString('en-PK')}. The check-out morning is not charged.`
+          : 'Choose a room type to see its nightly rate. The bill is that rate multiplied by the number of nights.'}
       </p>
       <div className="grid gap-8 border border-border bg-white p-4 md:grid-cols-2 md:p-6">
         {months.map((month, idx) => {
@@ -118,6 +120,7 @@ export default function StayCalendar({
                   const past = day < today
                   const inRange = checkIn && checkOut && day >= checkIn && day < checkOut
                   const selected = day === checkIn || day === checkOut
+                  const isCheckout = Boolean(checkOut) && day === checkOut
                   return (
                     <button
                       key={day}
@@ -132,10 +135,15 @@ export default function StayCalendar({
                         !past && !selected && 'hover:bg-cream'
                       )}
                     >
-                      <span className="block">{Number(day.slice(-2))}</span>
-                      {!past && priceLabel && (
-                        <span className={cn('mt-1 block text-[11px]', selected ? 'text-white/80' : 'text-body')}>
-                          from {priceLabel}
+                      <span className="pointer-events-none block">{Number(day.slice(-2))}</span>
+                      {!past && isCheckout && (
+                        <span className={cn('pointer-events-none mt-1 block text-[11px]', selected ? 'text-white/80' : 'text-body')}>
+                          Check-out
+                        </span>
+                      )}
+                      {!past && !isCheckout && priceLabel && (
+                        <span className={cn('pointer-events-none mt-1 block text-[11px]', selected ? 'text-white/80' : 'text-body')}>
+                          {priceLabel}
                         </span>
                       )}
                     </button>

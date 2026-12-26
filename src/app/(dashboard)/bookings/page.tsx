@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useBookings, type BookingFilters } from '@/lib/hooks/useBookings'
 import BookingCard from '@/components/bookings/BookingCard'
 import BookingFiltersBar from '@/components/bookings/BookingFilters'
+import OnlineDiscountCard from '@/components/bookings/OnlineDiscountCard'
 import { cn } from '@/lib/utils/cn'
 import { useAdminBranch } from '@/lib/hooks/useAdminBranch'
 import PageHeader from '@/components/shared/PageHeader'
@@ -130,6 +131,8 @@ export default function BookingsPage() {
           </div>
         }
         />
+
+        <OnlineDiscountCard />
 
         {/* Summary Cards — now 5 including Pending */}
         <motion.div

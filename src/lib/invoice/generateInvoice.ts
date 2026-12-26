@@ -632,7 +632,9 @@ export function buildInvoiceData(params: {
 
     ratePerNight: Math.round(ratePerNight),
     subtotal: Math.round(subtotal),
-    discountLabel: booking.discount_applied ? 'Advance Payment Discount (10%)' : null,
+    discountLabel: discountAmount > 0
+      ? `Online payment discount (${Math.round((discountAmount / Math.max(subtotal + booking.tax_amount, 1)) * 100)}%)`
+      : null,
     discountAmount: Math.round(discountAmount),
     taxRate: subtotal > 0 ? booking.tax_amount / (subtotal - discountAmount) : 0,
     taxAmount: Math.round(booking.tax_amount),

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
+import { ensureBookingInvoice } from '@/lib/invoice/ensureBookingInvoice'
 import { createClient } from '@/lib/supabase/server'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
@@ -26,6 +27,11 @@ function escapeEmailHtml(value: string) {
 function buildInvoiceSummaryTable(data: {
   invoiceNo: string
   paymentStatus: EmailPaymentStatus
+  nights: number
+  ratePerNight: number
+  roomCharges: number
+  taxAmount: number
+  discountAmount: number
   totalAmount: number
   paidAmount: number
   balanceDue: number
@@ -35,8 +41,14 @@ function buildInvoiceSummaryTable(data: {
     : data.paymentStatus === 'PARTIALLY PAID'
       ? '#b45309'
       : '#b91c1c'
+  const discountRow = data.discountAmount > 0
+    ? `<tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#15803d;">Online discount</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:#15803d;">− ${fmt(data.discountAmount)}</td></tr>`
+    : ''
   return `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border:1px solid #e8d2b8;background:#fffdf9;">
-    <tr><td colspan="2" style="padding:16px 18px;background:#3f2f22;color:#fff;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;">Invoice Summary · ${escapeEmailHtml(data.invoiceNo)}</td></tr>
+    <tr><td colspan="2" style="padding:16px 18px;background:#3f2f22;color:#fff;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;">Invoice ${escapeEmailHtml(data.invoiceNo)}</td></tr>
+    <tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#6b5444;">Room · ${fmt(data.ratePerNight)} × ${data.nights} night${data.nights === 1 ? '' : 's'}</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:#3f2f22;">${fmt(data.roomCharges)}</td></tr>
+    <tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#6b5444;">Tax (16%)</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:#3f2f22;">${fmt(data.taxAmount)}</td></tr>
+    ${discountRow}
     <tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#6b5444;">Payment status</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:${statusColor};">${data.paymentStatus}</td></tr>
     <tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#6b5444;">Invoice total</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:#3f2f22;">${fmt(data.totalAmount)}</td></tr>
     <tr><td style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;color:#6b5444;">Amount paid</td><td align="right" style="padding:12px 18px;border-bottom:1px solid #eee4d8;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;color:#3f2f22;">${fmt(data.paidAmount)}</td></tr>
@@ -472,18 +484,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, emailSent: false, reason: 'No guest email on record' })
     }
 
+    const configuredSite = process.env.NEXT_PUBLIC_SITE_URL?.trim()
     let siteUrl: URL
     try {
-      siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '')
+      siteUrl = configuredSite ? new URL(configuredSite) : request.nextUrl
     } catch {
+      siteUrl = request.nextUrl
+    }
+    if (process.env.NODE_ENV === 'production' && siteUrl.protocol !== 'https:' && siteUrl.hostname !== 'localhost') {
       return NextResponse.json(
-        { error: 'NEXT_PUBLIC_SITE_URL must be configured as the public HTTPS site URL before sending confirmation emails' },
+        { error: 'Set NEXT_PUBLIC_SITE_URL to the public HTTPS site address before sending confirmation emails' },
         { status: 500 }
       )
     }
-    if (siteUrl.protocol !== 'https:') {
+    if (!process.env.RESEND_API_KEY?.trim()) {
       return NextResponse.json(
-        { error: 'NEXT_PUBLIC_SITE_URL must use HTTPS before sending confirmation emails' },
+        { error: 'RESEND_API_KEY is missing. Add a valid Resend key to .env.local, then restart the dev server.' },
         { status: 500 }
       )
     }
@@ -521,6 +537,33 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    let ensuredInvoice: { invoice_no: string } | null = null
+    try {
+      ensuredInvoice = await ensureBookingInvoice({
+        bookingId: Number(bookingId),
+        confirmationNo: booking.confirmation_no,
+        hotelId: hotel?.hotel_id,
+        guestId: guest?.guest_id,
+        checkIn: booking.check_in_date,
+        totalAmount: Number(booking.total_amount ?? 0),
+        taxAmount: Number(booking.tax_amount ?? 0),
+        discountAmount: Number(booking.discount_amount ?? 0),
+        paymentMethod: booking.payment_method,
+        nights: Number(booking.total_nights ?? 1),
+        ratePerNight: Number(bookingRooms?.[0]?.rate_per_night ?? 0),
+        roomTypeName,
+      })
+    } catch (invoiceCreateError) {
+      console.error('[confirm/route] Invoice creation failed:', invoiceCreateError)
+      const { error: releaseError } = await supabase.from('bookings')
+        .update({ invoice_email_claimed_at: null })
+        .eq('booking_id', bookingId)
+        .is('invoice_email_sent_at', null)
+      if (releaseError) console.error('[confirm/route] Could not release email claim:', releaseError)
+      const message = invoiceCreateError instanceof Error ? invoiceCreateError.message : 'Failed to create the booking invoice'
+      return NextResponse.json({ error: message }, { status: 500 })
+    }
+
     const { data: invoice, error: invoiceError } = await supabase
       .from('invoices')
       .select('invoice_no, total_amount, paid_amount, balance_due')
@@ -529,7 +572,7 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .maybeSingle()
 
-    if (invoiceError) {
+    if (invoiceError && !ensuredInvoice) {
       console.error('[confirm/route] Invoice lookup failed:', invoiceError)
       const { error: releaseError } = await supabase.from('bookings')
         .update({ invoice_email_claimed_at: null })
@@ -538,6 +581,7 @@ export async function POST(request: NextRequest) {
       if (releaseError) console.error('[confirm/route] Could not release email claim:', releaseError)
       return NextResponse.json({ error: 'Failed to load booking invoice' }, { status: 500 })
     }
+    if (invoiceError) console.error('[confirm/route] Invoice lookup failed, using the invoice just created:', invoiceError)
 
     const asAmount = (value: number | string | null | undefined, fallback = 0) => {
       const amount = Number(value)
@@ -565,9 +609,20 @@ export async function POST(request: NextRequest) {
         : paidAmount > 0
           ? 'PARTIALLY PAID'
           : 'UNPAID'
+    const taxAmount = asAmount(booking.tax_amount)
+    const discountAmount = asAmount(booking.discount_amount)
+    const nights = Math.max(1, Number(booking.total_nights) || 1)
+    const roomCharges = Math.max(0, totalAmount + discountAmount - taxAmount)
+    const storedRate = Number(bookingRooms?.[0]?.rate_per_night)
+    const ratePerNight = storedRate > 0 ? storedRate : Math.round(roomCharges / nights)
     const invoiceSummary = buildInvoiceSummaryTable({
-      invoiceNo: invoice?.invoice_no ?? `INV-${booking.confirmation_no}`,
+      invoiceNo: invoice?.invoice_no ?? ensuredInvoice?.invoice_no ?? `INV-${booking.confirmation_no}`,
       paymentStatus,
+      nights,
+      ratePerNight,
+      roomCharges,
+      taxAmount,
+      discountAmount,
       totalAmount,
       paidAmount,
       balanceDue,

@@ -13,7 +13,6 @@ import VeloraPalaceLoader from '@/components/ui/VeloraPalaceLoader'
 
 type PageStep = 'loading' | 'choice' | 'jazzcash' | 'success' | 'error'
 
-const DISCOUNT_RATE      = 0.10
 const JAZZCASH_NUMBER    = process.env.NEXT_PUBLIC_JAZZCASH_NUMBER    ?? '03001234567'
 const JAZZCASH_ACCT_NAME = process.env.NEXT_PUBLIC_JAZZCASH_ACCT_NAME ?? 'Grand Azure Hotels'
 
@@ -25,10 +24,18 @@ export default function PaymentPage() {
 
   const [step, setStep]       = useState<PageStep>('loading')
   const [booking, setBooking] = useState<Booking | null>(null)
+  const [discountPercent, setDiscountPercent] = useState(0)
   const [error, setError]     = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
   const supabase = createClient()
+
+  useEffect(() => {
+    fetch('/api/discounts/online')
+      .then((response) => response.json())
+      .then((data) => { if (data?.active) setDiscountPercent(Number(data.percent) || 0) })
+      .catch(() => {})
+  }, [])
 
   // ── Fetch booking ─────────────────────────────────────────────────
   useEffect(() => {
@@ -60,7 +67,7 @@ export default function PaymentPage() {
 
   // ── Computed values ───────────────────────────────────────────────
   const totalAmount    = booking?.total_amount ?? 0
-  const discountAmount = Math.round(totalAmount * DISCOUNT_RATE)
+  const discountAmount = discountPercent > 0 ? Math.round(totalAmount * discountPercent / 100) : 0
   const advanceAmount  = totalAmount - discountAmount
 
   // ── Handlers ─────────────────────────────────────────────────────
@@ -69,10 +76,9 @@ export default function PaymentPage() {
       // Save payment method + discount to booking, keep legacy pending status
       await supabase.from('bookings').update({
         payment_method:         'jazzcash',
-        discount_applied:       true,
+        discount_applied:       discountAmount > 0,
         discount_amount:        discountAmount,
         advance_payment_amount: advanceAmount,
-        total_amount:           advanceAmount,  // update total to discounted price
         booking_status:         'pending',
       }).eq('booking_id', bookingId)
 
@@ -155,6 +161,7 @@ export default function PaymentPage() {
 
             <PaymentChoice
               totalAmount={totalAmount}
+              discountPercent={discountPercent}
               onChoice={handleChoice}
               isLoading={isSaving}
             />

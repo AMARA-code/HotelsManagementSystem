@@ -97,6 +97,8 @@ function effectiveStatus(invoice: InvoiceRecord, checkoutDate: string | null, to
   if (balance <= 0 && paid > 0) return 'paid'
   if (balance > 0 && checkoutDate && checkoutDate < today) return 'overdue'
   if (balance > 0 && paid > 0) return 'partially_paid'
+  if (invoice.status === 'issued') return 'sent'
+  if (invoice.status === 'void') return 'cancelled'
   return invoice.status || 'draft'
 }
 

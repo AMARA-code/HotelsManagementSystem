@@ -35,7 +35,12 @@ export default function StayBookingBoard({
     () => (hotelId ? roomTypes.filter((r) => r.hotel_id === hotelId) : roomTypes),
     [hotelId, roomTypes]
   )
-  const nightlyFrom = rooms.length ? Math.min(...rooms.map((r) => Number(r.base_price))) : 0
+  const selectedRoom = rooms.find((room) => String(room.room_type_id) === roomTypeId) ?? null
+  const nightlyRate = selectedRoom ? Number(selectedRoom.base_price) : 0
+  const nights = checkIn && checkOut
+    ? Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86400000)
+    : 0
+  const roomCharges = nightlyRate > 0 && nights > 0 ? nightlyRate * nights : 0
   const branch = branches.find((b) => b.slug === defaultSlug)
 
   function continueBooking() {
@@ -55,7 +60,7 @@ export default function StayBookingBoard({
       <StayCalendar
         checkIn={checkIn}
         checkOut={checkOut}
-        nightlyFrom={nightlyFrom}
+        nightlyRate={nightlyRate}
         onChange={(a, b) => {
           setCheckIn(a)
           setCheckOut(b)
@@ -68,7 +73,7 @@ export default function StayBookingBoard({
             <option value="">Select a room</option>
             {rooms.map((r) => (
               <option key={r.room_type_id} value={r.room_type_id}>
-                {r.type_name} · from PKR {Number(r.base_price).toLocaleString('en-PK')}
+                {r.type_name} · PKR {Number(r.base_price).toLocaleString('en-PK')} / night
               </option>
             ))}
           </select>
@@ -81,6 +86,12 @@ export default function StayBookingBoard({
         >
           Continue to book
         </button>
+        {roomCharges > 0 && (
+          <p className="text-sm text-heading md:col-span-2">
+            {selectedRoom?.type_name}: PKR {nightlyRate.toLocaleString('en-PK')} × {nights} night{nights === 1 ? '' : 's'} = PKR {roomCharges.toLocaleString('en-PK')} before 16% tax.
+            {' '}Check-out on {checkOut} is the departure morning and is not an extra night.
+          </p>
+        )}
       </div>
     </div>
   )

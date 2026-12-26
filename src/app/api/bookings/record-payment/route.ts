@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { ADMIN_EMAIL } from '@/lib/constants/admin'
+import { ensureBookingInvoice } from '@/lib/invoice/ensureBookingInvoice'
 import { createClient } from '@/lib/supabase/server'
 
 const supabaseAdmin = createAdminClient(
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
         total_amount,
         tax_amount,
         discount_amount,
+        total_nights,
         advance_payment_amount,
         jazzcash_transaction_id,
         hotel_id,
@@ -123,39 +125,25 @@ export async function POST(request: NextRequest) {
 
     let invoiceId = existingInvoice?.invoice_id
     if (!invoiceId) {
-      const taxAmount = Number(booking.tax_amount ?? 0)
-      const subtotal = Math.max(0, totalAmount - taxAmount)
-      const invoiceNo = `INV-${booking.confirmation_no}`
-      const { data: createdInvoice, error: createInvoiceError } = await supabaseAdmin
-        .from('invoices')
-        .insert({
-          booking_id: bookingId,
-          hotel_id: booking.hotel_id,
-          guest_id: booking.guest_id,
-          invoice_no: invoiceNo,
-          invoice_date: booking.check_in_date,
-          due_date: booking.check_in_date,
-          subtotal,
-          discount_amount: Number(booking.discount_amount ?? 0),
-          tax_rate: subtotal > 0 ? Math.round((taxAmount / subtotal) * 100) : 16,
-          tax_amount: taxAmount,
-          total_amount: totalAmount,
-          paid_amount: 0,
-          balance_due: totalAmount,
-          currency_code: 'PKR',
-          status: 'sent',
-          payment_method: booking.payment_method ?? paymentMethod,
-          created_at: paidAt,
-          updated_at: paidAt,
+      try {
+        const createdInvoice = await ensureBookingInvoice({
+          bookingId,
+          confirmationNo: booking.confirmation_no,
+          hotelId: booking.hotel_id,
+          guestId: booking.guest_id,
+          checkIn: booking.check_in_date,
+          totalAmount,
+          taxAmount: Number(booking.tax_amount ?? 0),
+          discountAmount: Number(booking.discount_amount ?? 0),
+          paymentMethod: booking.payment_method ?? paymentMethod,
+          nights: Number(booking.total_nights ?? 1),
         })
-        .select('invoice_id')
-        .single()
-
-      if (createInvoiceError || !createdInvoice) {
+        invoiceId = createdInvoice.invoice_id
+      } catch (createInvoiceError) {
         console.error('[record-payment] Invoice creation failed:', createInvoiceError)
-        return NextResponse.json({ error: 'Could not create the booking invoice' }, { status: 500 })
+        const message = createInvoiceError instanceof Error ? createInvoiceError.message : 'Could not create the booking invoice'
+        return NextResponse.json({ error: message }, { status: 500 })
       }
-      invoiceId = createdInvoice.invoice_id
     }
 
     let existingPaymentQuery = supabaseAdmin

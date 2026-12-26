@@ -115,7 +115,7 @@ export default function AdminPaymentVerification({
         <div className="bg-gray-50 rounded-lg p-4 space-y-2">
           <AmountRow label="Original Amount"  value={`PKR ${(totalAmount + discountAmount).toLocaleString()}`} />
           {discountAmount > 0 && (
-            <AmountRow label="10% Advance Discount" value={`− PKR ${discountAmount.toLocaleString()}`} className="text-green-600" />
+            <AmountRow label={`${Math.round((discountAmount / Math.max(totalAmount + discountAmount, 1)) * 100)}% online discount`} value={`− PKR ${discountAmount.toLocaleString()}`} className="text-green-600" />
           )}
           <AmountRow label="Total Payable" value={`PKR ${totalAmount.toLocaleString()}`} bold />
           {isJazzCash && (

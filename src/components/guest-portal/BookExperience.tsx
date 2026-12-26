@@ -31,7 +31,6 @@ type RatePlanType = { rate_plan_id: number; hotel_id: number; plan_name: string;
 
 type ModalStep = 'payment_choice' | 'jazzcash_instructions' | 'jazzcash_upload' | 'submitting'
 
-const DISCOUNT_RATE = 0.10
 const JAZZCASH_NUMBER   = process.env.NEXT_PUBLIC_JAZZCASH_NUMBER    ?? '03XX-XXXXXXX'
 const JAZZCASH_ACCT     = process.env.NEXT_PUBLIC_JAZZCASH_ACCT_NAME ?? 'Grand Azure Hotels'
 
@@ -45,15 +44,17 @@ const roomImageMap: Record<string, string> = {
   'Margalla View Deluxe': '/images/rooms/margalla-view-deluxe.jpg',
 }
 
-function getBookingAmounts(room: RoomType, checkIn: string, checkOut: string) {
+function getBookingAmounts(room: RoomType, checkIn: string, checkOut: string, discountPercent: number) {
   const nights = Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)
   if (!checkIn || !checkOut || checkIn < localTodayYMD() || checkOut <= checkIn || nights <= 0) return null
 
-  const subtotal = Number(room.base_price) * nights
-  const total = subtotal + Math.round(subtotal * 0.16)
-  const discount = Math.round(total * DISCOUNT_RATE)
+  const rate = Number(room.base_price)
+  const subtotal = rate * nights
+  const tax = Math.round(subtotal * 0.16)
+  const total = subtotal + tax
+  const discount = discountPercent > 0 ? Math.round(total * discountPercent / 100) : 0
 
-  return { total, discount, advance: total - discount, nights }
+  return { total, discount, advance: total - discount, nights, subtotal, rate, tax }
 }
 
 function localTodayYMD(): string {
@@ -112,7 +113,8 @@ export default function BookExperience({
   const [modalStep, setModalStep] = useState<ModalStep>('payment_choice')
 
   // â”€â”€ computed amounts (set when moving to payment_choice) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const [amounts, setAmounts] = useState({ total: 0, discount: 0, advance: 0, nights: 0 })
+  const [discountPercent, setDiscountPercent] = useState(0)
+  const [amounts, setAmounts] = useState({ total: 0, discount: 0, advance: 0, nights: 0, subtotal: 0, rate: 0, tax: 0 })
 
   // â”€â”€ JazzCash upload state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [senderNumber,  setSenderNumber]  = useState('')
@@ -126,6 +128,17 @@ export default function BookExperience({
   // â”€â”€ saved booking id (set after form submit, used during payment upload) â”€â”€â”€â”€
   const [pendingBookingId, setPendingBookingId] = useState<number | null>(null)
   const [pendingConfNo,    setPendingConfNo]    = useState<string>('')
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/discounts/online')
+      .then((response) => response.json())
+      .then((data) => {
+        if (!cancelled && data?.active) setDiscountPercent(Number(data.percent) || 0)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   const todayYMD = useMemo(() => localTodayYMD(), [])
   const hotelMap   = useMemo(() => new Map(hotels.map(h => [h.hotel_id, h])), [hotels])
@@ -152,7 +165,7 @@ export default function BookExperience({
       return
     }
 
-    const nextAmounts = getBookingAmounts(room, checkIn, checkOut)
+    const nextAmounts = getBookingAmounts(room, checkIn, checkOut, discountPercent)
     if (!nextAmounts) {
       setSelectedRoom(null)
       router.push(bookingUrl)
@@ -162,7 +175,7 @@ export default function BookExperience({
     setSelectedRoom(room)
     setAmounts(nextAmounts)
     setModalStep('payment_choice')
-  }, [isAuthenticated, userEmail, router, searchParams])
+  }, [discountPercent, isAuthenticated, userEmail, router, searchParams])
 
   // Prefill from the homepage / branch booking bar
   useEffect(() => {
@@ -350,7 +363,7 @@ export default function BookExperience({
           : null,
         payment_method: paymentMethod,
         payment_status: paymentMethod === 'pay_at_hotel' ? 'pending' : 'pending',
-        discount_applied: paymentMethod === 'jazzcash',
+        discount_applied: paymentMethod === 'jazzcash' && discountPercent > 0,
       }).select('booking_id').single()
 
       if (bookingError || !booking) {
@@ -373,8 +386,16 @@ export default function BookExperience({
         })
       }
 
-      const discountAmt = Math.round(totalAmount * DISCOUNT_RATE)
-      setAmounts({ total: totalAmount, discount: discountAmt, advance: totalAmount - discountAmt, nights })
+      const discountAmt = discountPercent > 0 ? Math.round(totalAmount * discountPercent / 100) : 0
+      setAmounts({
+        total: totalAmount,
+        discount: discountAmt,
+        advance: totalAmount - discountAmt,
+        nights,
+        subtotal,
+        rate: Number(selectedRoom.base_price),
+        tax: taxAmount,
+      })
       setPendingBookingId(booking.booking_id)
       setPendingConfNo(confirmationNo)
       return booking.booking_id
@@ -684,7 +705,10 @@ export default function BookExperience({
                     <div className="mb-5 text-center sm:mb-6">
                       <p className="text-[10px] font-bold uppercase tracking-[3px] text-[#D4722A] mb-1">Payment Preference</p>
                       <h3 className="text-xl font-bold text-stone-900 sm:text-2xl" style={{ fontFamily:"'Cormorant Garamond',serif" }}>How would you like to pay?</h3>
-                      <p className="text-sm text-stone-500 mt-1">Total stay: <span className="font-semibold text-stone-700">{fmt(amounts.total)}</span> Â· {amounts.nights} night{amounts.nights > 1 ? 's' : ''}</p>
+                      <p className="text-sm text-stone-500 mt-1">
+                        PKR {amounts.rate.toLocaleString('en-PK')} × {amounts.nights} night{amounts.nights > 1 ? 's' : ''} = {fmt(amounts.subtotal)}
+                        {' '}+ tax {fmt(amounts.tax)} = <span className="font-semibold text-stone-700">{fmt(amounts.total)}</span>
+                      </p>
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -714,33 +738,39 @@ export default function BookExperience({
                         className="group relative rounded-2xl border-2 p-5 text-left transition-all hover:shadow-xl"
                         style={{ borderColor:'#f0c8a8', background:'linear-gradient(135deg,#fff6ed,#fff2e7)' }}>
                         {/* Badge */}
+                        {discountPercent > 0 && (
                         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                           <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-bold text-white shadow-md whitespace-nowrap"
                             style={{ background:'#D4722A', boxShadow:'0 4px 12px rgba(212,114,42,0.4)' }}>
-                            <Tag className="h-2.5 w-2.5" /> 10% OFF
+                            <Tag className="h-2.5 w-2.5" /> {discountPercent}% OFF
                           </span>
                         </div>
+                        )}
                         <div className="mb-3 mt-2 flex h-10 w-10 items-center justify-center rounded-xl" style={{ background:'#fff2e7', border:'1px solid #f0c8a8' }}>
                           <Zap className="h-5 w-5" style={{ color:'#D4722A' }} />
                         </div>
                         <h4 className="text-base font-semibold mb-1" style={{ color:'#3f2f22', fontFamily:"'Cormorant Garamond',serif" }}>Pay via JazzCash</h4>
-                        <p className="text-xs mb-4 leading-relaxed" style={{ color:'#8b5a3c' }}>Send advance payment & unlock 10% off your total stay.</p>
+                        <p className="text-xs mb-4 leading-relaxed" style={{ color:'#8b5a3c' }}>{discountPercent > 0 ? `Send advance payment and take ${discountPercent}% off the stay total.` : 'Send the stay total now by JazzCash.'}</p>
                         <div className="rounded-xl p-3 mb-3" style={{ background:'rgba(255,255,255,0.7)', border:'1px solid #f0c8a8' }}>
+                          {discountPercent > 0 && (
+                          <>
                           <div className="flex justify-between mb-1">
-                            <span className="text-[10px] text-stone-400">Original</span>
+                            <span className="text-[10px] text-stone-400">Room + tax</span>
                             <span className="text-xs line-through text-stone-400">{fmt(amounts.total)}</span>
                           </div>
                           <div className="flex justify-between mb-2">
-                            <span className="text-[10px] text-emerald-600">10% Discount</span>
-                            <span className="text-xs font-medium text-emerald-600">âˆ’ {fmt(amounts.discount)}</span>
+                            <span className="text-[10px] text-emerald-600">{discountPercent}% discount</span>
+                            <span className="text-xs font-medium text-emerald-600">− {fmt(amounts.discount)}</span>
                           </div>
+                          </>
+                          )}
                           <div className="border-t border-dashed border-[#f0c8a8] pt-2 flex justify-between items-center">
                             <span className="text-[10px] uppercase tracking-widest text-stone-400">Pay Now</span>
                             <span className="text-lg font-bold" style={{ color:'#D4722A' }}>{fmt(amounts.advance)}</span>
                           </div>
                         </div>
                         <ul className="space-y-1">
-                          {['10% instant discount','Priority confirmation','Invoice emailed to you'].map(p => (
+                          {[discountPercent > 0 ? `${discountPercent}% online discount` : 'Pay the room total now','Priority confirmation','Invoice emailed to you'].map(p => (
                             <li key={p} className="flex items-center gap-1.5 text-[11px]" style={{ color:'#8b5a3c' }}>
                               <Check className="h-3 w-3" style={{ color:'#D4722A' }} /> {p}
                             </li>
@@ -782,7 +812,7 @@ export default function BookExperience({
                         </div>
                       </div>
                       <div className="flex justify-between text-[11px] text-[#b07a56]/70 mt-2">
-                        <span>Original: <s>{fmt(amounts.total)}</s></span>
+                        <span>Room + tax: <s>{fmt(amounts.total)}</s></span>
                         <span>Ref: {pendingConfNo}</span>
                       </div>
                     </div>

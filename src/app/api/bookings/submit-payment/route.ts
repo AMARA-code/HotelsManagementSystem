@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { discountAmountFor, getOnlineDiscount } from '@/lib/bookings/onlineDiscount'
+import { ensureBookingInvoice } from '@/lib/invoice/ensureBookingInvoice'
 import { createClient } from '@/lib/supabase/server'
 
 const supabaseAdmin = createAdminClient(
@@ -15,8 +17,6 @@ export async function POST(request: NextRequest) {
     const screenshot = formData.get('screenshot')
     const senderNumber = formData.get('senderNumber')?.toString().trim() ?? ''
     const transactionId = formData.get('transactionId')?.toString().trim() ?? ''
-    const advanceAmount = Number(formData.get('advanceAmount') ?? 0)
-    const discountAmount = Number(formData.get('discountAmount') ?? 0)
 
     if (!bookingIdRaw) {
       return NextResponse.json({ error: 'bookingId is required' }, { status: 400 })
@@ -57,6 +57,9 @@ export async function POST(request: NextRequest) {
         total_amount,
         tax_amount,
         discount_amount,
+        discount_applied,
+        payment_status,
+        total_nights,
         confirmation_no,
         check_in_date,
         guests!inner ( email )
@@ -107,21 +110,22 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // ── Compute the canonical total after discount ─────────────────────────
-    // The discounted price is the invoice total while the submitted proof is reviewed.
-    const originalTotal   = Number(booking.total_amount ?? 0)
-    const invoiceTotalAmount = discountAmount > 0
-      ? advanceAmount       // discounted price IS the new total; nothing more owed
-      : originalTotal
+    const offer = await getOnlineDiscount()
+    const currentTotal = Number(booking.total_amount ?? 0)
+    const alreadyDiscounted = booking.payment_status === 'pending_verification' && Number(booking.discount_amount ?? 0) > 0
+    const appliedDiscount = alreadyDiscounted
+      ? Number(booking.discount_amount ?? 0)
+      : discountAmountFor(currentTotal, offer)
+    const invoiceTotalAmount = alreadyDiscounted ? currentTotal : currentTotal - appliedDiscount
 
     // ── Update booking row ────────────────────────────────────────────────
     const { error: updateError } = await supabaseAdmin
       .from('bookings')
       .update({
         payment_method: 'jazzcash',
-        discount_applied: discountAmount > 0,
-        discount_amount: discountAmount || null,
-        advance_payment_amount: advanceAmount || null,
+        discount_applied: appliedDiscount > 0,
+        discount_amount: appliedDiscount || null,
+        advance_payment_amount: invoiceTotalAmount || null,
         // KEY FIX: persist the discounted total so admin panel shows correct amount
         total_amount: invoiceTotalAmount,
         booking_status: 'pending',
@@ -145,13 +149,9 @@ export async function POST(request: NextRequest) {
       .maybeSingle()
 
     const taxAmount       = Number(booking.tax_amount ?? 0)
-    const bookingDiscount = discountAmount || Number(booking.discount_amount ?? 0)
-    // subtotal = room charges before tax, before discount
-    const subtotal        = originalTotal - taxAmount
-    const taxRate         = subtotal > 0 ? Math.round((taxAmount / subtotal) * 100) : 16
-    // A submitted proof remains unpaid until an admin verifies it.
+    const bookingDiscount = appliedDiscount
+    const roomCharges     = Math.max(0, (alreadyDiscounted ? currentTotal + bookingDiscount : currentTotal) - taxAmount)
     const balanceDue      = invoiceTotalAmount
-    const invoiceStatus   = 'sent'
 
     if (existingInvoice) {
       const { error: invoiceUpdateError } = await supabaseAdmin
@@ -159,10 +159,11 @@ export async function POST(request: NextRequest) {
         .update({
           paid_amount:     0,
           balance_due:     balanceDue,
+          subtotal:        roomCharges,
           discount_amount: bookingDiscount,
           total_amount:    invoiceTotalAmount,
           payment_method:  'jazzcash',
-          status:          invoiceStatus,
+          status:          'issued',
           updated_at:      new Date().toISOString(),
         })
         .eq('invoice_id', existingInvoice.invoice_id)
@@ -171,33 +172,22 @@ export async function POST(request: NextRequest) {
         console.warn('[submit-payment] invoice update failed (non-fatal):', invoiceUpdateError)
       }
     } else {
-      const invoiceNo = `INV-${booking.confirmation_no}`
-
-      const { error: invoiceCreateError } = await supabaseAdmin
-        .from('invoices')
-        .insert({
-          booking_id:      bookingId,
-          hotel_id:        booking.hotel_id,
-          guest_id:        booking.guest_id,
-          invoice_no:      invoiceNo,
-          invoice_date:    booking.check_in_date,
-          due_date:        booking.check_in_date,
-          subtotal,
-          discount_amount: bookingDiscount,
-          tax_rate:        taxRate,
-          tax_amount:      taxAmount,
-          total_amount:    invoiceTotalAmount,
-          paid_amount:     0,
-          balance_due:     balanceDue,
-          currency_code:   'PKR',
-          status:          invoiceStatus,
-          payment_method:  'jazzcash',
-          created_at:      new Date().toISOString(),
-          updated_at:      new Date().toISOString(),
+      try {
+        await ensureBookingInvoice({
+          bookingId,
+          confirmationNo: booking.confirmation_no,
+          hotelId: booking.hotel_id,
+          guestId: booking.guest_id,
+          checkIn: booking.check_in_date,
+          totalAmount: invoiceTotalAmount,
+          taxAmount,
+          discountAmount: bookingDiscount,
+          paymentMethod: 'jazzcash',
+          nights: Number(booking.total_nights ?? 1),
         })
-
-      if (invoiceCreateError) {
-        console.warn('[submit-payment] invoice creation failed (non-fatal):', invoiceCreateError)
+      } catch (invoiceError) {
+        console.error('[submit-payment] invoice creation failed:', invoiceError)
+        return NextResponse.json({ error: 'Could not create the booking invoice' }, { status: 500 })
       }
     }
 
