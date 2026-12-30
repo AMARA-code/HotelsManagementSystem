@@ -3,9 +3,25 @@ import { createClient } from '@/lib/supabase/client'
 // Keep this transition behavior unchanged when moving it to a scheduled server-side job.
 export async function autoTransitionBookings(): Promise<void> {
   const supabase = createClient()
-  const today = new Date().toISOString().split('T')[0]
+  // Today's date in Pakistan as YYYY-MM-DD (toISOString() gives the UTC date,
+  // which is still "yesterday" between midnight and 5 AM in Pakistan)
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+  }).format(new Date())
 
   try {
+    // Pending bookings whose check-in date has passed become expired
+    const { error: expireError } = await supabase
+      .from('bookings')
+      .update({ booking_status: 'expired' })
+      .eq('booking_status', 'pending')
+      .eq('is_deleted', false)
+      .lt('check_in_date', today)
+
+    if (expireError) {
+      console.error('autoTransitionBookings expire error:', expireError.message)
+    }
+
     const { data: toCheckIn } = await supabase
       .from('bookings')
       .select('booking_id')
